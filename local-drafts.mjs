@@ -153,6 +153,7 @@ export function searchDrafts(s, onResult) {
               axis,
               variant,
               wallFirst: true,
+              followBoundary: true,
             });
             if (!d.items.length) continue;
             const key = JSON.stringify(

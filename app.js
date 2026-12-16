@@ -580,10 +580,28 @@ function _drawExportLegend(ectx, lx, ly, w, stats, cats, showCounts = true) {
 
   let y = ly + 30;
   cats.forEach(([cat, count]) => {
-    const col = booths.CAT_COLORS[cat];
-    if (!col) return;
+    const col = booths.catColor(cat);
     row(cat, count, y, col.fill);
-    y += 26;
+    y += 22;
+    if (showCounts) {
+      const sizes = new Map();
+      const format = n => Number(n.toFixed(3)).toString();
+      for (const item of booths.items.filter(i => i.type === 'booth' && i.cat === cat)) {
+        const scaled = Number.isFinite(metersPerUnit) && metersPerUnit > 0;
+        const dimensions = scaled ? [item.ww * metersPerUnit, item.wh * metersPerUnit] : [];
+        const label = dimensions.length === 2 && dimensions.every(n => Number.isFinite(n) && n > 0)
+          ? dimensions.map(format).join(' × ') + ' 米' : '尺寸未校准';
+        sizes.set(label, (sizes.get(label) || 0) + 1);
+      }
+      ectx.textAlign = 'left';
+      ectx.fillStyle = subColor;
+      ectx.font = '11px "PingFang SC", sans-serif';
+      for (const [size, quantity] of sizes) {
+        ectx.fillText(size + (sizes.size > 1 ? ` · ${quantity} 个` : ''), lx + 22, y);
+        y += 18;
+      }
+    }
+    y += 4;
   });
 
   if (stats.guards > 0) { row('安保点', showCounts ? stats.guards : null, y); y += 26; }

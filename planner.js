@@ -580,16 +580,6 @@ function draw(ctx, r) {
     ctx.lineWidth = 2;
     ctx.strokeRect(r.wx(hover.point.x) - 5, r.wy(hover.point.y) - 5, 10, 10);
   }
-  const draft = candidates[selected];
-  ctx.globalAlpha = 0.32;
-  for (const lane of draft?.lanes || [])
-    line(
-      lane.points,
-      lane.kind === 'main' ? '#1877ae' : '#43a7a0',
-      false,
-      Math.max(1, (lane.width / metersPerUnit) * r.scale)
-    );
-  ctx.globalAlpha = 1;
   preview.CAT_COLORS = booths.CAT_COLORS;
   preview.draw(ctx, r);
   for (const [key, title, offset] of [

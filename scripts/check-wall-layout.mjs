@@ -45,17 +45,22 @@ for (const scale of [1, 0.001]) {
       for (const i of d.items) {
         assert.ok(i.wallBack, "narrow hall needs boundary rows only");
         const x = (i.wx + i.ww / 2) * scale;
+        const y = (i.wy + i.wh / 2) * scale;
         const inwardX = -Math.sin((i.angle * Math.PI) / 180) * i.frontSide;
+        const inwardY = Math.cos((i.angle * Math.PI) / 180) * i.frontSide;
         if (Math.abs(x - 1) < 1e-6) {
           left++;
           assert.ok(inwardX > 0.99);
-        } else {
-          assert.ok(
-            Math.abs(x - 7) < 1e-6,
-            JSON.stringify({ i, x, metrics: d.metrics }),
-          );
+        } else if (Math.abs(x - 7) < 1e-6) {
           right++;
           assert.ok(inwardX < -0.99);
+        } else {
+          // Following the full boundary also permits booths on end walls.
+          assert.ok(
+            Math.abs(y - 1) < 1e-6 && inwardY > 0.99 ||
+            Math.abs(y - 29) < 1e-6 && inwardY < -0.99,
+            JSON.stringify({ i, x, y, metrics: d.metrics }),
+          );
         }
       }
       assert.ok(left && right, "both side walls must be used");

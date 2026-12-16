@@ -141,7 +141,7 @@ export function planningContext(s, env) {
       s.existing.length <= 10000,
     "一次排布的摊位类型或现有摊位过多",
   );
-  const regions = s.regions.map((r) => {
+  let regions = s.regions.map((r) => {
     const p = polygon(r.points);
     check(
       simple(r.points) && clipping.union(p.ring).length,
@@ -149,6 +149,14 @@ export function planningContext(s, env) {
     );
     return { ...p, id: r.id, name: r.name };
   });
+  if (s.localDraft) {
+    // Adjacent annotations describe one floor, not separate row endpoints.
+    const united = clipping.union(...regions.map((r) => r.ring));
+    regions = united.map((rings, index) => ({
+      ...polygon(rings[0].slice(0,-1).map(([x,y]) => ({x,y}))),
+      ring: rings, id: 'joined-' + index, name: '连续可摆区'
+    }));
+  }
   const domain = s.localDraft
     ? clipping.union(
         ...regions.map((r) => r.ring),
@@ -359,7 +367,7 @@ function rowSweeps(area, strategy, options, depth, gap) {
     const perimeter = rowSweeps(
       area,
       "edge",
-      { ...options, wallFirst: false, rowAngle },
+      { ...options, wallFirst: false, rowAngle: options.followBoundary ? undefined : rowAngle },
       depth,
       gap,
     );
@@ -544,6 +552,13 @@ export function generate(s, options = {}, prior = null, env = {}) {
     probes = 0;
   const depth = Math.max(...demandList.map((d) => d.depth)) / s.scale,
     gap = c.widths.secondary / s.scale;
+  // Protect future wall-row positions while choosing connectors. Otherwise a
+  // long diagonal from the first booth can reserve half of the opposite row.
+  const futureWalls = s.localDraft && options.wallFirst
+    ? c.regions.flatMap(area => rowSweeps(area,'edge',options,depth,gap).filter(r=>r.wallBack && r.end-r.start>2*depth).map(r=>polygon([
+        r.world(r.start+depth,0),r.world(r.end-depth,0),
+        r.world(r.end-depth,depth),r.world(r.start+depth,depth)
+      ]))) : [];
   const rejected = { boundary: 0, occupied: 0, access: 0 };
   for (const area of c.regions) {
     if (!["all", "left", "right", area.id].includes(scope)) continue;
@@ -640,15 +655,33 @@ export function generate(s, options = {}, prior = null, env = {}) {
             rejected.access++;
             continue;
           }
-          const path = candidates.find(
+          let path = candidates.find(
             (path) =>
               path.length === 1 ||
-              (clear(c, path, c.widths.secondary, [...blocks, p]) &&
+              (clear(c, path, c.widths.secondary, [...blocks, p, ...futureWalls]) &&
                 (!local ||
                   corridor(path, gap).every((strip) =>
                     within(strip, permittedLanes),
                   ))),
           );
+          if (!path && s.localDraft) {
+            // A bay frontage may connect through another frontage, with turns,
+            // before reaching the spine. Reuse that verified route to the spine.
+            for (const lane of lanes.filter((l) => l.kind === 'secondary').reverse()) {
+              const branches = attachments(port, lane.points, !vertical);
+              for (const branch of branches) {
+                const q = branch.at(-1);
+                const segment = lane.points.findIndex((b,k) => k && dist(q,projectOn(q,lane.points[k-1],b)) < 1e-5);
+                if (segment < 1) continue;
+                const joined = distinct([...branch, ...lane.points.slice(segment)]);
+                if (clear(c,joined,c.widths.secondary,[...blocks,p,...futureWalls]) &&
+                    (!local || corridor(joined,gap).every((strip)=>within(strip,permittedLanes)))) {
+                  path=joined; break;
+                }
+              }
+              if(path) break;
+            }
+          }
           if (!path) {
             rejected.access++;
             continue;
