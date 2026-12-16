@@ -123,6 +123,19 @@
   .legend-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); margin-bottom: 7px; }
   .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; cursor: pointer; outline-offset: 2px; }
   .legend-dot:hover { outline: 2px solid var(--text2); }
+  .legend-name { flex: 1; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+  .legend-delete { width: 28px; height: 28px; flex-shrink: 0; border: 1px solid var(--border); border-radius: 5px; background: transparent; color: var(--text3); cursor: pointer; font-size: 18px; }
+  .legend-delete:hover { color: #d64d42; border-color: #d64d42; }
+  .category-delete-dialog { width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; margin: auto; box-sizing: border-box; padding: 22px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg2); color: var(--text); }
+  .category-delete-dialog::backdrop { background: #0008; }
+  .category-delete-dialog h3 { margin: 0 0 14px; }
+  .category-delete-dialog p { font-size: 13px; line-height: 1.7; margin-bottom: 16px; }
+  .category-delete-dialog label { display: grid; gap: 8px; font-size: 13px; }
+  .category-delete-dialog label[hidden] { display: none; }
+  .category-delete-dialog select { width: 100%; height: 36px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--text); }
+  .category-delete-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .category-delete-actions button { min-height: 36px; padding: 0 14px; border: 1px solid var(--border2); border-radius: 6px; background: var(--bg3); color: var(--text); cursor: pointer; }
+  .category-delete-actions button[type="submit"] { background: #b83830; color: #fff; border-color: #b83830; }
 
   /* ── STATS ── */
   #stats-content { font-size: 12px; line-height: 2; }
@@ -455,7 +468,7 @@
 <script src="renderer.js?v=10"></script>
 <script src="booth.js?v=12"></script>
 <script src="iso-renderer.js?v=6"></script>
-<script src="app.js?v=34"></script>
+<script src="app.js?v=36"></script>
 <script src="toolbar.js?v=3"></script>
 <script src="cloud-config.js?v=3"></script>
 <script src="site-cloud.js?v=6"></script>

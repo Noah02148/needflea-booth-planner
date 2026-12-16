@@ -14,6 +14,11 @@ try {
   booths.items[0].ww=5000;
   booths.items[1].ww=3000;
   const stats=booths.getStats(),texts=[],colors=[];
+  updateStats();
+  const sidebar = [...document.querySelectorAll('#stats-content .stat-row')].map(row => ({
+    text: row.textContent,
+    color: row.querySelector('span')?.style.color,
+  }));
   const ctx=document.createElement('canvas').getContext('2d');
   const fill=ctx.fillText.bind(ctx),rect=ctx.fillRect.bind(ctx);
   ctx.fillText=(s,...args)=>{texts.push(s);fill(s,...args);};
@@ -29,7 +34,9 @@ try {
   const png=picture.toDataURL();
   metersPerUnit=null;texts.length=0;
   _drawExportLegend(ctx,20,16,240,stats,Object.entries(stats.counts));
-  return {counted,zone,total:stats.total,fallback:booths.catColor('标准摊位').fill,png,uncalibrated:[...texts]};
+  const swatch = document.createElement('span');
+  swatch.style.color = booths.catColor('标准摊位').fill;
+  return {counted,zone,total:stats.total,fallback:booths.catColor('标准摊位').fill,fallbackCSS:swatch.style.color,sidebar,png,uncalibrated:[...texts]};
  });
  await (await import('node:fs/promises')).writeFile('/tmp/needflea-export-sizes.png',Buffer.from(result.png.split(',')[1],'base64'));
  assert.ok(result.counted.texts.includes('5 × 2 米 · 1 个'));
@@ -44,6 +51,8 @@ try {
  assert.ok(result.counted.texts.includes('共 167 个'));
  assert.equal(result.counted.texts.filter(t=>t.startsWith('× ')).reduce((n,t)=>n+Number(t.slice(2)),0),167);
  assert.ok(result.counted.colors.includes(result.fallback.toLowerCase()));
+ assert.equal(result.sidebar.find(row => row.text === '标准摊位88')?.color, result.fallbackCSS);
+ assert.ok(result.sidebar.some(row => row.text === '总摊位167'));
  assert.ok(result.zone.includes('标准摊位'));
  assert.ok(!result.zone.some(t=>t.startsWith('× ')));
  console.log('PASS export legend: all 167 booths accounted for, unknown purple category visible, zone plan remains count-free');

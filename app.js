@@ -2458,10 +2458,9 @@ function updateStats() {
     el.innerHTML = '<div class="stat-row" style="color:var(--text3);font-style:italic">暂无标注</div>';
     return;
   }
-  const CAT_COLORS = booths.CAT_COLORS;
   let html = `<div class="stat-row"><span>总摊位</span><span class="num">${s.total}</span></div>`;
   Object.entries(s.counts).forEach(([cat, n]) => {
-    const color = CAT_COLORS[cat]?.fill || '#888';
+    const color = booths.catColor(cat).fill;
     html += `<div class="stat-row"><span style="color:${color}">${cat}</span><span class="num" style="color:${color}">${n}</span></div>`;
   });
   html += `<div class="stat-row" style="margin-top:4px"><span>安保点</span><span class="num">${s.guards}</span></div>`;
@@ -3249,16 +3248,76 @@ window.clearBatchNumber = clearBatchNumber;
 function renderLegend() {
   const container = document.getElementById('legend-list');
   if (!container) return;
-  let html = '';
+  container.replaceChildren();
   for (const [cat, col] of Object.entries(booths.CAT_COLORS)) {
-    const safeCat = cat.replace(/'/g, "\\'");
-    html += `<div class="legend-item" ondblclick="renameCategory('${safeCat}')">
-      <div class="legend-dot" style="background:${col.fill}" title="点击修改颜色" onclick="changeCategoryColor('${safeCat}')"></div>
-      <span style="cursor:pointer">${cat}</span>
-    </div>\n`;
+    const row = document.createElement('div');
+    row.className = 'legend-item';
+    row.ondblclick = () => renameCategory(cat);
+    const dot = document.createElement('div');
+    dot.className = 'legend-dot';
+    dot.style.background = col.fill;
+    dot.title = '点击修改颜色';
+    dot.onclick = () => changeCategoryColor(cat);
+    const name = document.createElement('span');
+    name.className = 'legend-name';
+    name.textContent = cat;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'legend-delete';
+    remove.textContent = '×';
+    remove.title = `删除「${cat}」类型`;
+    remove.setAttribute('aria-label', remove.title);
+    remove.onclick = event => { event.stopPropagation(); deleteCategory(cat); };
+    remove.ondblclick = event => event.stopPropagation();
+    row.append(dot, name, remove);
+    container.append(row);
   }
-  container.innerHTML = html;
   _updateCatPicker();
+}
+
+function deleteCategory(cat) {
+  if (!Object.hasOwn(booths.CAT_COLORS, cat)) return;
+  const remaining = Object.keys(booths.CAT_COLORS).filter(name => name !== cat);
+  if (!remaining.length) { alert('至少保留一个摊位类型，可先新增类型再删除。'); return; }
+  const items = booths.items.filter(item => item.type === 'booth' && item.cat === cat);
+  const demands = (planningData?.demands || []).filter(demand => demand.cat === cat);
+  const inUse = items.length || demands.length;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'category-delete-dialog';
+  dialog.setAttribute('aria-label', '删除摊位类型');
+  dialog.innerHTML = `<form method="dialog"><h3>删除摊位类型</h3><p class="category-delete-description"></p>
+    <label>将已有摊位和排布需求归入<select required aria-label="替代摊位类型"><option value="">请选择保留的类型</option></select></label>
+    <div class="category-delete-actions"><button type="button">取消</button><button type="submit">确认删除</button></div></form>`;
+  const description = dialog.querySelector('p');
+  description.textContent = inUse
+    ? `「${cat}」用于 ${items.length} 个摊位、${demands.length} 条排布需求。删除类型前请选择新的归属，摊位位置和数量保持不变。`
+    : `删除未使用的类型「${cat}」？`;
+  const select = dialog.querySelector('select');
+  for (const name of remaining) {
+    const option = document.createElement('option');
+    option.value = option.textContent = name;
+    select.append(option);
+  }
+  select.required = !!inUse;
+  select.closest('label').hidden = !inUse;
+  dialog.querySelector('button[type="button"]').onclick = () => dialog.close();
+  dialog.querySelector('form').onsubmit = event => {
+    event.preventDefault();
+    const target = select.value;
+    if (inUse && !remaining.includes(target)) return;
+    for (const item of items) item.cat = target;
+    for (const demand of demands) demand.cat = target;
+    delete booths.CAT_COLORS[cat];
+    if (activeCat === cat) activeCat = target || remaining[0];
+    dialog.close();
+    hideProps();
+    renderLegend();
+    window.plannerUI?.reset();
+    render();
+  };
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 function _updateCatPicker() {
@@ -3299,8 +3358,12 @@ function renameCategory(oldName) {
   booths.items.forEach(item => {
     if (item.type === 'booth' && item.cat === oldName) item.cat = trimmed;
   });
+  for (const demand of planningData?.demands || []) {
+    if (demand.cat === oldName) demand.cat = trimmed;
+  }
   if (activeCat === oldName) activeCat = trimmed;
   renderLegend();
+  window.plannerUI?.reset();
   render();
 }
 
@@ -3326,6 +3389,7 @@ function changeCategoryColor(cat) {
 
 window.addCategory = addCategory;
 window.renameCategory = renameCategory;
+window.deleteCategory = deleteCategory;
 window.changeCategoryColor = changeCategoryColor;
 
 // ── AUTO-SAVE (localStorage) ─────────────────────────────────────────────────
