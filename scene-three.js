@@ -356,8 +356,44 @@ export class VenueScene {
     return sprite;
   }
 
-  // Plan annotations are a separate ground layer, not camera-facing signboards.
+  // Illustrative proportions from the reference photo, not measured dimensions.
+  patioHeater(item) {
+    const group = new THREE.Group(); group.name = 'patio-heater';
+    group.userData.boothId = item.id; group.userData.annotationType = 'heater';
+    group.position.copy(this.position(item.wx, item.wy));
+    group.rotation.y = (item.angle || 0) * Math.PI / 180;
+    const bronze = new THREE.MeshStandardMaterial({color:'#986b45',metalness:.7,roughness:.3});
+    const reflector = new THREE.MeshStandardMaterial({color:'#d8bd8c',metalness:.8,roughness:.23});
+    const heat = new THREE.MeshStandardMaterial({color:'#ffb74d',emissive:'#ff790c',emissiveIntensity:1.4,roughness:.45});
+    const dark = new THREE.MeshStandardMaterial({color:'#302821',metalness:.5,roughness:.4});
+    const part = (name, geometry, material, y, x = 0, z = 0) => {
+      const mesh = new THREE.Mesh(geometry, material); mesh.name = name;
+      mesh.position.set(x,y,z); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh;
+    };
+    const cylinder = (name, top, bottom, height, y, material = bronze) => part(name,new THREE.CylinderGeometry(top,bottom,height,32),material,y);
+    cylinder('heater-base',.22,.22,.65,.325);
+    cylinder('heater-base-shoulder',.06,.22,.10,.70);
+    cylinder('heater-post',.025,.025,1.0,1.25);
+    cylinder('heater-control',.055,.055,.18,1.73,reflector);
+    part('heater-dial',new THREE.SphereGeometry(.024,12,8),dark,1.76,0,.05);
+    part('heater-switch',new THREE.SphereGeometry(.013,12,8),new THREE.MeshStandardMaterial({color:'#b52926'}),1.69,0,.055);
+    cylinder('heater-burner',.113,.113,.25,1.98,heat);
+    for (const y of [1.84,2.12]) {
+      const ring = part('heater-cage-ring',new THREE.TorusGeometry(.14,.012,8,32),reflector,y); ring.rotation.x = Math.PI/2;
+    }
+    for (let i=0;i<12;i++) {
+      const a=i*Math.PI/6;
+      part('heater-cage-bar',new THREE.CylinderGeometry(.004,.004,.28,6),bronze,1.98,.14*Math.cos(a),.14*Math.sin(a));
+    }
+    cylinder('heater-reflector-underside',.48,.48,.015,2.13,reflector);
+    cylinder('heater-canopy',.11,.48,.10,2.1875,reflector);
+    cylinder('heater-cap',.10,.11,.022,2.2485,bronze);
+    this.scene.add(group); return group;
+  }
+
+  // Text and drawn annotations use a separate ground layer.
   planAnnotation(item, pixelMeters, dark) {
+    if (item.type === 'heater') return this.patioHeater(item);
     const group=new THREE.Group();group.name=`plan-annotation-${item.type}`;
     group.userData.boothId=item.id;group.userData.annotationType=item.type;
     group.position.y=.012;group.rotation.x=-Math.PI/2;
@@ -413,8 +449,14 @@ export class VenueScene {
     if(item.type==='zone') {
       const font=Number.isFinite(item.fontSize)?THREE.MathUtils.clamp(item.fontSize,8,60):14;
       text(item.label,local(item.wx,item.wy),font);
+    } else if(item.type==='powerStrip') {
+      const canvas=document.createElement('canvas');canvas.width=160;canvas.height=96;
+      const ctx=canvas.getContext('2d');ctx.scale(4,4);BoothSystem.drawPowerStripIcon(ctx,20,12);
+      const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+      const mesh=new THREE.Mesh(new THREE.PlaneGeometry(40*pixelMeters,24*pixelMeters),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthTest:true,depthWrite:false,side:THREE.DoubleSide}));
+      const p=local(item.wx,item.wy);mesh.position.set(p.x,p.y,.003);mesh.name='annotation-power-strip';group.add(mesh);
     } else if(item.type==='guard'||item.type==='fire') {
-      text(item.label||(item.type==='guard'?'👮':'🧯'),local(item.wx,item.wy),20);
+      text(item.label||({guard:'👮',fire:'🧯'}[item.type]),local(item.wx,item.wy),20);
     } else if(item.type==='line'&&Array.isArray(item.pts)) {
       let points=item.pts.filter(p=>Number.isFinite(p.wx)&&Number.isFinite(p.wy)).map(p=>local(p.wx,p.wy));
       if(item.closed&&points.length>2)points=[...points,points[0]];

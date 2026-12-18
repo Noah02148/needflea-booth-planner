@@ -206,7 +206,7 @@
     const booth = hit?.kind === 'booth' ? booths.getItem(hit.id) : null;
     const object = hit ? (hit.kind === 'component' ? state.objects.find(o => o.id === hit.id) : null) : componentAt(x,y);
     if (!booth && !object) return false;
-    if (confirm(`删除此${booth ? ({booth:'摊位',guard:'安保点',fire:'灭火器'}[booth.type] || '标注') : types[object.type]}？`)) {
+    if (confirm(`删除此${booth ? ({booth:'摊位',guard:'安保点',fire:'灭火器',heater:'取暖器',powerStrip:'插线板'}[booth.type] || '标注') : types[object.type]}？`)) {
       if (booth) { booths.deleteItem(booth.id); hideProps(); }
       else { state.objects=state.objects.filter(o=>o!==object); if(selected===object.id) selected=null; syncObjects(); }
       changed();
@@ -583,7 +583,7 @@
       const button = $('btn-environment'); button.disabled = true;
       try {
         if (!scene) {
-          loading ||= import('./scene-three.js?v=13').then(module => module.VenueScene).catch(err => { loading = null; throw err; });
+          loading ||= import('./scene-three.js?v=16').then(module => module.VenueScene).catch(err => { loading = null; throw err; });
           const Viewer = await loading;
           scene = new Viewer(host, groundClick, deleteAt);
         }

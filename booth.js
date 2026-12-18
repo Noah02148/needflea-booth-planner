@@ -5,6 +5,39 @@
  */
 
 class BoothSystem {
+  static drawPowerStripIcon(ctx, x, y, size = 32) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(size/32,size/32);
+    ctx.strokeStyle='#747c82'; ctx.lineWidth=1.5; ctx.lineJoin='round';
+    ctx.beginPath(); ctx.moveTo(-13,0); ctx.lineTo(-18,0); ctx.lineTo(-18,6); ctx.stroke();
+    ctx.fillStyle='#f7f8fa'; ctx.beginPath(); ctx.roundRect(-13,-6,26,12,3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle='#46515a';
+    for (const sx of [-8,-1,6]) { ctx.fillRect(sx-2,-2,1.5,4); ctx.fillRect(sx+1,-2,1.5,4); }
+    ctx.fillStyle='#ef7f36'; ctx.fillRect(10,-3,2,6);
+    ctx.restore();
+  }
+
+  static powerStripSVG(x, y, size = 32) {
+    return `<g transform="translate(${x} ${y}) scale(${size/32})"><title>插线板位置</title><path d="M-13 0H-18V6" fill="none" stroke="#747c82" stroke-width="1.5"/><rect x="-13" y="-6" width="26" height="12" rx="3" fill="#f7f8fa" stroke="#747c82" stroke-width="1.5"/><path d="M-10-2V2M-7-2V2M-3-2V2M0-2V2M4-2V2M7-2V2" stroke="#46515a" stroke-width="1.5"/><rect x="10" y="-3" width="2" height="6" fill="#ef7f36"/></g>`;
+  }
+
+  // Vector silhouette of the reference patio heater; centred on its plan marker.
+  static drawHeaterIcon(ctx, x, y, size = 32) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(size / 32, size / 32);
+    ctx.lineWidth = 1; ctx.lineJoin = 'round'; ctx.strokeStyle = '#69452e';
+    ctx.fillStyle = '#96613c'; ctx.fillRect(-5, 6, 10, 9); ctx.strokeRect(-5, 6, 10, 9);
+    ctx.fillStyle = '#c39966'; ctx.fillRect(-1.5, -5, 3, 11); ctx.strokeRect(-1.5, -5, 3, 11);
+    ctx.fillStyle = '#ffb13f'; ctx.fillRect(-4, -11, 8, 7); ctx.strokeRect(-4, -11, 8, 7);
+    for (const dx of [-2, 0, 2]) { ctx.beginPath(); ctx.moveTo(dx, -11); ctx.lineTo(dx, -4); ctx.stroke(); }
+    ctx.fillStyle = '#cba577'; ctx.beginPath(); ctx.moveTo(-13, -11);
+    ctx.quadraticCurveTo(0, -20, 13, -11); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#edc88b'; ctx.beginPath(); ctx.ellipse(0, -11, 13, 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  static heaterSVG(x, y, size = 32) {
+    return `<g transform="translate(${x} ${y}) scale(${size / 32})" stroke="#69452e" stroke-width="1" stroke-linejoin="round"><title>伞帽式取暖器</title><rect x="-5" y="6" width="10" height="9" fill="#96613c"/><rect x="-1.5" y="-5" width="3" height="11" fill="#c39966"/><rect x="-4" y="-11" width="8" height="7" fill="#ffb13f"/><path d="M-2-11V-4M0-11V-4M2-11V-4"/><path d="M-13-11Q0-20 13-11Z" fill="#cba577"/><ellipse cx="0" cy="-11" rx="13" ry="2" fill="#edc88b"/></g>`;
+  }
+
   constructor() {
     this.items = [];
     this.nextId = 1;
@@ -97,6 +130,17 @@ class BoothSystem {
     return item;
   }
 
+  addHeater(worldX, worldY) {
+    const item = { id: this.nextId++, type: 'heater', wx: worldX, wy: worldY };
+    this.items.push(item);
+    return item;
+  }
+
+  addPowerStrip(worldX, worldY) {
+    const item = { id: this.nextId++, type: 'powerStrip', wx: worldX, wy: worldY };
+    this.items.push(item); return item;
+  }
+
   addArrow(wx1, wy1, wx2, wy2) {
     const item = { id: this.nextId++, type: 'arrow', wx1, wy1, wx2, wy2 };
     this.items.push(item);
@@ -164,7 +208,7 @@ class BoothSystem {
       return lx >= -item.ww/2 - TOL && lx <= item.ww/2 + TOL &&
              ly >= -item.wh/2 - TOL && ly <= item.wh/2 + TOL;
     }
-    if (item.type === 'guard' || item.type === 'fire') {
+    if (item.type === 'guard' || item.type === 'fire' || item.type === 'heater' || item.type === 'powerStrip') {
       return Math.hypot(wx - item.wx, wy - item.wy) < TOL * 3;
     }
     if (item.type === 'arrow') {
@@ -509,13 +553,15 @@ class BoothSystem {
       }
       ctx.restore();
 
-    } else if (item.type === 'fire') {
+    } else if (item.type === 'fire' || item.type === 'heater' || item.type === 'powerStrip') {
       const sx = R.wx(item.wx), sy = R.wy(item.wy);
       ctx.save();
       ctx.font = '20px serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🧯', sx, sy);
+      if (item.type === 'heater') BoothSystem.drawHeaterIcon(ctx, sx, sy);
+      else if (item.type === 'powerStrip') BoothSystem.drawPowerStripIcon(ctx, sx, sy);
+      else ctx.fillText('🧯', sx, sy);
       if (sel) {
         ctx.strokeStyle = '#E85B5B';
         ctx.lineWidth = 1.5;
@@ -654,7 +700,7 @@ class BoothSystem {
     const booths = this.items.filter(i => i.type === 'booth');
     const counts = {};
     booths.forEach(b => { counts[b.cat] = (counts[b.cat] || 0) + 1; });
-    return { total: booths.length, guards: this.items.filter(i => i.type === 'guard').length, fires: this.items.filter(i => i.type === 'fire').length, counts };
+    return { total: booths.length, guards: this.items.filter(i => i.type === 'guard').length, fires: this.items.filter(i => i.type === 'fire').length, heaters: this.items.filter(i => i.type === 'heater').length, powerStrips: this.items.filter(i => i.type === 'powerStrip').length, counts };
   }
 
   // ── HELPERS ───────────────────────────────────────────────
@@ -701,6 +747,14 @@ class BoothSystem {
       } else if (item.type === 'guard') {
         out += `  0\nTEXT\n  8\nNEEDFLEA_GUARDS\n 62\n1\n`;
         out += ` 10\n${item.wx.toFixed(4)}\n 20\n${item.wy.toFixed(4)}\n 40\n2\n  1\n[安保]\n`;
+
+      } else if (item.type === 'heater') {
+        out += `  0\nTEXT\n  8\nNEEDFLEA_HEATERS\n 62\n30\n`;
+        out += ` 10\n${item.wx.toFixed(4)}\n 20\n${item.wy.toFixed(4)}\n 40\n2\n  1\n[取暖器]\n`;
+
+      } else if (item.type === 'powerStrip') {
+        out += `  0\nTEXT\n  8\nNEEDFLEA_POWER_STRIPS\n 62\n7\n`;
+        out += ` 10\n${item.wx.toFixed(4)}\n 20\n${item.wy.toFixed(4)}\n 40\n2\n  1\n[插线板]\n`;
 
       } else if (item.type === 'arrow') {
         out += `  0\nLINE\n  8\nNEEDFLEA_ARROWS\n 62\n1\n`;

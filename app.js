@@ -498,7 +498,7 @@ function _closeCropAndExport() {
     // Build legend
     const stats = booths.getStats();
     const cats = Object.entries(stats.counts);
-    const legendW = cats.length > 0 ? 280 : 0;
+    const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips ? 280 : 0;
 
     // Export: rectangular image with legend
     const scale = 2;
@@ -523,7 +523,7 @@ function _closeCropAndExport() {
     ectx.restore();
 
     // Draw legend (区域图 hides counts)
-    if (cats.length > 0) {
+    if (legendW > 0) {
       _drawExportLegend(ectx, bw + 20, 16, legendW - 40, stats, cats, cropMode !== 'zone');
     }
 
@@ -606,6 +606,8 @@ function _drawExportLegend(ectx, lx, ly, w, stats, cats, showCounts = true) {
 
   if (stats.guards > 0) { row('安保点', showCounts ? stats.guards : null, y); y += 26; }
   if (stats.fires > 0) { row('灭火器', showCounts ? stats.fires : null, y); y += 26; }
+  if (stats.heaters > 0) { row('取暖器', showCounts ? stats.heaters : null, y); y += 26; }
+  if (stats.powerStrips > 0) { row('插线板', showCounts ? stats.powerStrips : null, y); y += 26; }
 
   ectx.textAlign = 'left';
 }
@@ -1551,6 +1553,8 @@ function setTool(t) {
     booth: metersPerUnit ? '点击放置摊位（尺寸精确）' : '点击放置摊位（请先定比例尺以精确尺寸）',
     guard: '点击放置安保点位',
     fire: '点击放置灭火器',
+    heater: '点击放置取暖器',
+    powerStrip: '点击标注插线板位置',
     arrow: '拖动画动线箭头',
     zone: '点击放置文字标注',
     measure: '点击第一个测量点',
@@ -1568,7 +1572,7 @@ function setTool(t) {
   if (t !== 'line') lineState = null;
   if (t !== 'crop') { cropState = null; render(); }
   // Update toolbar active states
-  ['select','booth','guard','fire','arrow','zone','line','measure','dim','area','eraser'].forEach(id => {
+  ['select','booth','guard','fire','heater','powerStrip','arrow','zone','line','measure','dim','area','eraser'].forEach(id => {
     const btn = document.getElementById('btn-' + id);
     if (btn) btn.classList.toggle('active', id === t);
   });
@@ -1640,6 +1644,16 @@ function placeLayoutItem(wx, wy) {
 
   if (tool === 'fire') {
     booths.addFire(wx, wy);
+    return true;
+  }
+
+  if (tool === 'heater') {
+    booths.addHeater(wx, wy);
+    return true;
+  }
+
+  if (tool === 'powerStrip') {
+    booths.addPowerStrip(wx, wy);
     return true;
   }
 
@@ -1737,7 +1751,7 @@ canvas.addEventListener('mousedown', e => {
       dragItem = hit;
       if (hit.type === 'booth' || hit.type === 'zone') {
         dragOffset = { dwx: wx - hit.wx, dwy: wy - hit.wy };
-      } else if (hit.type === 'guard' || hit.type === 'fire') {
+      } else if (hit.type === 'guard' || hit.type === 'fire' || hit.type === 'heater' || hit.type === 'powerStrip') {
         dragOffset = { dwx: wx - hit.wx, dwy: wy - hit.wy };
       } else if (hit.type === 'line' && hit.pts) {
         dragOffset = { dwx: wx - hit.pts[0].wx, dwy: wy - hit.pts[0].wy };
@@ -2084,7 +2098,7 @@ canvas.addEventListener('contextmenu', e => {
   if (window.environmentUI?.deleteAt(wx, wy)) return;
   const hit = booths.hitTest(wx, wy, renderer.scale);
   if (hit) {
-    if (confirm(`删除此${hit.type === 'booth' ? '帐篷' : hit.type === 'guard' ? '安保点' : hit.type === 'fire' ? '灭火器' : hit.type === 'arrow' ? '动线' : hit.type === 'zone' ? '功能区' : hit.type}？`)) {
+    if (confirm(`删除此${hit.type === 'booth' ? '帐篷' : hit.type === 'guard' ? '安保点' : hit.type === 'fire' ? '灭火器' : hit.type === 'heater' ? '取暖器' : hit.type === 'powerStrip' ? '插线板' : hit.type === 'arrow' ? '动线' : hit.type === 'zone' ? '功能区' : hit.type}？`)) {
       booths.deleteItem(hit.id);
       hideProps();
       render();
@@ -2454,7 +2468,7 @@ window.deleteItemAndRender = function(id) {
 function updateStats() {
   const s = booths.getStats();
   const el = document.getElementById('stats-content');
-  if (s.total === 0 && s.guards === 0 && s.fires === 0) {
+  if (s.total === 0 && s.guards === 0 && s.fires === 0 && s.heaters === 0 && s.powerStrips === 0) {
     el.innerHTML = '<div class="stat-row" style="color:var(--text3);font-style:italic">暂无标注</div>';
     return;
   }
@@ -2465,6 +2479,8 @@ function updateStats() {
   });
   html += `<div class="stat-row" style="margin-top:4px"><span>安保点</span><span class="num">${s.guards}</span></div>`;
   html += `<div class="stat-row"><span>灭火器</span><span class="num">${s.fires}</span></div>`;
+  html += `<div class="stat-row"><span>取暖器</span><span class="num">${s.heaters}</span></div>`;
+  html += `<div class="stat-row"><span>插线板</span><span class="num">${s.powerStrips}</span></div>`;
   el.innerHTML = html;
 }
 
@@ -2491,7 +2507,7 @@ function exportPNG() {
   // Build legend
   const stats = booths.getStats();
   const cats = Object.entries(stats.counts);
-  const legendW = cats.length > 0 ? 280 : 0;
+  const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips ? 280 : 0;
 
   // Create export canvas with legend panel on right
   const srcW = canvas.width, srcH = canvas.height;
@@ -2508,7 +2524,7 @@ function exportPNG() {
   ectx.drawImage(canvas, 0, 0);
 
   // Draw legend
-  if (cats.length > 0) {
+  if (legendW > 0) {
     _drawExportLegend(ectx, srcW + 20, 16, legendW - 40, stats, cats);
   }
 
@@ -2544,7 +2560,7 @@ function exportZonePlan() {
   // Legend without counts
   const stats = booths.getStats();
   const cats = Object.entries(stats.counts);
-  const legendW = cats.length > 0 ? 280 : 0;
+  const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips ? 280 : 0;
   const srcW = canvas.width, srcH = canvas.height;
   const exportCanvas = document.createElement('canvas');
   exportCanvas.width = srcW + legendW;
@@ -2553,7 +2569,7 @@ function exportZonePlan() {
   ectx.fillStyle = darkMode ? '#1e1e1e' : '#ffffff';
   ectx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
   ectx.drawImage(canvas, 0, 0);
-  if (cats.length > 0) {
+  if (legendW > 0) {
     _drawExportLegend(ectx, srcW + 20, 16, legendW - 40, stats, cats, false);
   }
 
@@ -2777,6 +2793,10 @@ function _venueAnnotationsSVG(scale, offsetX, offsetY) {
       svg += `<text x="${px(item.wx)}" y="${py(item.wy)}" text-anchor="middle" dominant-baseline="central" font-size="14">👮</text>\n`;
     } else if (item.type === 'fire') {
       svg += `<text x="${px(item.wx)}" y="${py(item.wy)}" text-anchor="middle" dominant-baseline="central" font-size="14">🧯</text>\n`;
+    } else if (item.type === 'heater') {
+      svg += BoothSystem.heaterSVG(px(item.wx), py(item.wy));
+    } else if (item.type === 'powerStrip') {
+      svg += BoothSystem.powerStripSVG(px(item.wx), py(item.wy));
     } else if (item.type === 'arrow') {
       svg += `<line x1="${px(item.wx1)}" y1="${py(item.wy1)}" x2="${px(item.wx2)}" y2="${py(item.wy2)}" stroke="#34a853" stroke-width="2" stroke-dasharray="8 5" marker-end="url(#nf-arrow)"/>\n`;
     } else if (item.type === 'line' && item.pts && item.pts.length >= 2) {

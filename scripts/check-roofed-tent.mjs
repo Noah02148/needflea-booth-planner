@@ -10,7 +10,7 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(process.env.NEEDFLEA_URL||'http://127.0.0.1:3002',{waitUntil:'networkidle0'});
   await page.evaluate(async()=>{
-    const {VenueScene}=await import('./scene-three.js?v=13'),draw=VenueScene.prototype.draw;
+    const {VenueScene}=await import('./scene-three.js?v=16'),draw=VenueScene.prototype.draw;
     VenueScene.prototype.draw=function(){window.roofScene=this;return draw.call(this);};
     await projectIO.load({version:3,items:[],metersPerUnit:1,environment:{schema:'needflea-environment/1',objects:[],showLabels:false,sitePlan:{schema:'needflea-site-plan/1',points:[{x:0,y:0},{x:10,y:0},{x:10,y:6},{x:0,y:6}]}}});
   });

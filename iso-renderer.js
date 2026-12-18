@@ -223,7 +223,7 @@ class IsoRenderer {
       if (a.type === 'arrow' || a.type === 'dim') {
         expand(a.wx1 * mpu, a.wy1 * mpu, 0);
         expand(a.wx2 * mpu, a.wy2 * mpu, 0);
-      } else if (a.type === 'zone' || a.type === 'guard' || a.type === 'fire') {
+      } else if (a.type === 'zone' || a.type === 'guard' || a.type === 'fire' || a.type === 'heater' || a.type === 'powerStrip') {
         expand(a.wx * mpu, a.wy * mpu, 0);
       } else if (a.type === 'line' && a.pts) {
         a.pts.forEach(p => expand(p.wx * mpu, p.wy * mpu, 0));
@@ -251,6 +251,14 @@ class IsoRenderer {
       else if (a.type === 'zone') this._drawZone3D(ctx, a, mpu, isDark);
       else if (a.type === 'guard') this._drawIcon3D(ctx, a, mpu, '👮');
       else if (a.type === 'fire') this._drawIcon3D(ctx, a, mpu, '🧯');
+      else if (a.type === 'heater') {
+        const p = this.toScreen(a.wx * mpu, a.wy * mpu, 0);
+        BoothSystem.drawHeaterIcon(ctx, p.x, p.y);
+      }
+      else if (a.type === 'powerStrip') {
+        const p = this.toScreen(a.wx * mpu, a.wy * mpu, 0);
+        BoothSystem.drawPowerStripIcon(ctx, p.x, p.y);
+      }
       else if (a.type === 'dim') this._drawDim3D(ctx, a, mpu, isDark);
       else if (a.type === 'line') this._drawLine3D(ctx, a, mpu, isDark);
     });

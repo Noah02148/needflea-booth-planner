@@ -11,7 +11,7 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(process.env.NEEDFLEA_URL||'http://127.0.0.1:3002',{waitUntil:'networkidle0'});
   await page.evaluate(async()=>{
-    const {VenueScene}=await import('./scene-three.js?v=13'),draw=VenueScene.prototype.draw;
+    const {VenueScene}=await import('./scene-three.js?v=16'),draw=VenueScene.prototype.draw;
     VenueScene.prototype.draw=function(){window.annotationScene=this;return draw.call(this);};
     const dxf=['0','SECTION','2','ENTITIES',...[[0,0,20000,0],[20000,0,20000,15000],[20000,15000,0,15000],[0,15000,0,0]].flatMap(([a,b,c,d])=>['0','LINE','8','Boundary','10',a,'20',b,'11',c,'21',d]),'0','ENDSEC','0','EOF'].join('\n');
     await projectIO.load({version:3,cadFile:{name:'annotation-fixture.dxf',base64:btoa(dxf)},metersPerUnit:.001,items:[
@@ -21,7 +21,9 @@ try {
       {id:4,type:'dim',wx1:3000,wy1:9500,wx2:8000,wy2:9500,label:'5.00m'},
       {id:5,type:'line',pts:[{wx:10000,wy:3000},{wx:15000,wy:3000},{wx:15000,wy:6000}],closed:true,lineStyle:'dashed'},
       {id:6,type:'guard',wx:12000,wy:10000},{id:7,type:'fire',wx:15000,wy:10000},
-      {id:8,type:'booth',wx:11000,wy:6500,ww:2000,wh:2000,size:'2x2',boothStyle:'tent',label:'B4',cat:'二手'}
+      {id:8,type:'booth',wx:11000,wy:6500,ww:2000,wh:2000,size:'2x2',boothStyle:'tent',label:'B4',cat:'二手'},
+      {id:9,type:'heater',wx:17000,wy:10000},
+      {id:10,type:'powerStrip',wx:18000,wy:4000}
     ],environment:{schema:'needflea-environment/1',objects:[{id:77,type:'column',x:4000,y:4000,width:2,depth:2,height:3,angle:0,color:'#ff00ff'}]}});
   });
   const original=await page.evaluate(()=>structuredClone(booths.items));
@@ -30,10 +32,13 @@ try {
     const {Vector3,Quaternion}=await import('three');
     return annotationScene.scene.children.filter(g=>g.userData.annotationType).map(g=>{
       const text=g.getObjectByName('annotation-text'),head=g.getObjectByName('annotation-arrowhead');
-      return {id:g.userData.boothId,type:g.userData.annotationType,ground:!text||new Vector3(0,0,1).applyQuaternion(text.getWorldQuaternion(new Quaternion())).y>.999,position:text?.getWorldPosition(new Vector3()).toArray(),width:text?.geometry.parameters.width,alpha:text?.material.map.image.getContext('2d').getImageData(0,0,1,1).data[3],depth:!text||text.material.depthTest,head:head?.geometry.attributes.position.count,strokes:g.children.filter(c=>c.name==='annotation-stroke').length};
+      const power=g.getObjectByName('annotation-power-strip');
+      return {id:g.userData.boothId,type:g.userData.annotationType,ground:!text||new Vector3(0,0,1).applyQuaternion(text.getWorldQuaternion(new Quaternion())).y>.999,position:text?.getWorldPosition(new Vector3()).toArray(),width:text?.geometry.parameters.width,alpha:text?.material.map.image.getContext('2d').getImageData(0,0,1,1).data[3],depth:!text||text.material.depthTest,head:head?.geometry.attributes.position.count,strokes:g.children.filter(c=>c.name==='annotation-stroke').length,canopy:!!g.getObjectByName('heater-canopy'),power:power&&{depth:power.material.depthTest,alpha:power.material.map.image.getContext('2d').getImageData(0,0,1,1).data[3]}};
     });
   });
-  assert.equal(details.length,7);assert.ok(details.every(g=>g.ground&&g.depth));
+  assert.equal(details.length,9);assert.ok(details.every(g=>g.ground&&g.depth));
+  assert.deepEqual(details.find(g=>g.type==='powerStrip')?.power,{depth:true,alpha:0});
+  assert.ok(details.find(g=>g.type==='heater')?.canopy,'Heater has the reference canopy geometry');
   assert.deepEqual(details[0].position.map(v=>Math.round(v*1000)/1000),[-6,.015,3.5]);
   assert.ok(Math.abs(details[0].width/details[1].width-2)<1e-8,'Font size ratio is preserved');assert.equal(details[0].alpha,0,'Ground text has no white signboard');
   assert.equal(details.find(d=>d.type==='arrow').head,3,'Arrow uses a flat triangle');assert.equal(details.find(d=>d.type==='dim').strokes,3,'Dimension includes two perpendicular endpoint ticks');
