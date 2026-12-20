@@ -223,9 +223,9 @@ class IsoRenderer {
       if (a.type === 'arrow' || a.type === 'dim') {
         expand(a.wx1 * mpu, a.wy1 * mpu, 0);
         expand(a.wx2 * mpu, a.wy2 * mpu, 0);
-      } else if (a.type === 'zone' || a.type === 'guard' || a.type === 'fire' || a.type === 'heater' || a.type === 'powerStrip' || a.type === 'powerBox') {
+      } else if (a.type === 'zone' || a.type === 'guard' || a.type === 'fire' || a.type === 'heater' || a.type === 'powerStrip' || a.type === 'extensionCord' || a.type === 'powerBox') {
         expand(a.wx * mpu, a.wy * mpu, 0);
-        if(a.type==='powerStrip'&&a.cablePoints)for(const p of a.cablePoints)expand(p.wx*mpu,p.wy*mpu,0);
+        if((a.type==='powerStrip'||a.type==='extensionCord')&&a.cablePoints)for(const p of a.cablePoints)expand(p.wx*mpu,p.wy*mpu,0);
       } else if (a.type === 'line' && a.pts) {
         a.pts.forEach(p => expand(p.wx * mpu, p.wy * mpu, 0));
       }
@@ -256,10 +256,10 @@ class IsoRenderer {
         const p = this.toScreen(a.wx * mpu, a.wy * mpu, 0);
         BoothSystem.drawHeaterIcon(ctx, p.x, p.y);
       }
-      else if (a.type === 'powerStrip') {
-        BoothSystem.drawPowerCable(ctx,a.cablePoints,p=>this.toScreen(p.wx*mpu,p.wy*mpu,0),a._cablePreview);
+      else if (a.type === 'powerStrip' || a.type === 'extensionCord') {
+        BoothSystem.drawPowerCable(ctx,a.cablePoints,p=>this.toScreen(p.wx*mpu,p.wy*mpu,0),a._cablePreview,false,a.type==='extensionCord'?'#4c9de0':'#d49419');
         const p = this.toScreen(a.wx * mpu, a.wy * mpu, 0);
-        BoothSystem.drawPowerStripIcon(ctx, p.x, p.y, 32, a.cableLength);
+        if(a.type==='extensionCord')BoothSystem.drawExtensionCordIcon(ctx,p.x,p.y);else BoothSystem.drawPowerStripIcon(ctx, p.x, p.y, 32, a.cableLength);
       }
       else if (a.type === 'powerBox') {
         const p = this.toScreen(a.wx * mpu, a.wy * mpu, 0);

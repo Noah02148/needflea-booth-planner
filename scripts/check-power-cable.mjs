@@ -1,22 +1,24 @@
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer';
+const cableType=process.env.NEEDFLEA_CABLE_TYPE||'powerStrip';
 const browser=await puppeteer.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
   const page=await browser.newPage();await page.setViewport({width:1440,height:1000});page.setDefaultTimeout(30000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(process.env.NEEDFLEA_URL||'http://localhost:3000');await page.waitForFunction(()=>window.projectIO&&window.environmentUI);
-  const load=async(scale=1,origin=0)=>page.evaluate(async({scale,origin})=>{
+  const load=async(scale=1,origin=0)=>page.evaluate(async({scale,origin,cableType})=>{
     const data={version:3,items:[],metersPerUnit:scale,environment:{schema:'needflea-environment/1',objects:[]}};
     if(scale===1)data.environment.sitePlan={schema:'needflea-site-plan/1',points:[{x:0,y:0},{x:40,y:0},{x:40,y:25},{x:0,y:25}]};
     else data.cadFile={name:'millimetres.dxf',base64:btoa(['0','SECTION','2','ENTITIES','0','LINE','8','Walls','10',origin,'20',origin,'11',origin+40000,'21',origin+25000,'0','ENDSEC','0','EOF'].join('\n'))};
     await projectIO.load(data);
     metersPerUnit=scale;renderer.scale=25*scale;renderer.offsetX=80-origin*renderer.scale;renderer.offsetY=800+origin*renderer.scale;render();
-    setTool('powerStrip');
-  },{scale,origin});
+    setTool(cableType);
+  },{scale,origin,cableType});
   const point=async(x,y)=>page.evaluate(([x,y])=>{const r=canvas.getBoundingClientRect();return{x:r.left+renderer.wx(x),y:r.top+renderer.wy(y)};},[x,y]);
   const click=async(x,y)=>{const p=await point(x,y);await page.mouse.click(p.x,p.y);};
+  const chooseCable=async()=>{if(cableType==='extensionCord')await page.click('#btn-extensionCord');else await page.select('#btn-powerStrip','15');};
   const items=()=>page.evaluate(()=>structuredClone(booths.items));
-  await load();await page.click('#toolbar-tab-layout');await page.select('#btn-powerStrip','15');
+  await load();await page.click('#toolbar-tab-layout');await chooseCable();
   await click(2,2);await click(8,2);await click(8,6);
   assert.equal((await items()).length,0,'Partial routes do not become saved facilities');
   assert.equal(await page.evaluate(()=>projectIO.capture(false).items.length),0);
@@ -32,10 +34,10 @@ try {
   assert.deepEqual(route.cablePoints,[{wx:2,wy:2},{wx:8,wy:2},{wx:8,wy:6},{wx:13,wy:6}]);
   assert.equal(route.wx,13);assert.equal(route.wy,6);
   assert.equal(await page.evaluate(()=>BoothSystem.cablePathMeters(booths.items[0].cablePoints,metersPerUnit)),15);
-  assert.equal(await page.evaluate(()=>booths.getStats().powerStrips),1);
+  assert.equal(await page.evaluate(t=>booths.getStats()[t==='extensionCord'?'extensionCords':'powerStrips'],cableType),1);
   await click(3,3);await click(5,3);await page.keyboard.press('Escape');
   assert.equal((await items()).length,1);assert.equal(await page.evaluate(()=>getPowerCablePreview()),null);
-  await page.select('#btn-powerStrip','15');await click(3,3);
+  await chooseCable();await click(3,3);
   const cancel=await point(13,6);await page.mouse.click(cancel.x,cancel.y,{button:'right'});
   assert.equal((await items()).length,1,'Right-click cancels the draft without deleting an existing facility');
   await page.click('#btn-select');
@@ -47,7 +49,7 @@ try {
   assert.ok(await page.evaluate(()=>booths.items.every(i=>Math.abs(BoothSystem.cablePathMeters(i.cablePoints,metersPerUnit)-15)<1e-8)));
   const saved=await page.evaluate(()=>projectIO.capture(false));
   const exports=await page.evaluate(()=>({svg:_venueAnnotationsSVG(1,0,0),dxf:booths.toDXF()}));
-  assert.match(exports.svg,/stroke="#d49419"/);assert.match(exports.dxf,/NEEDFLEA_POWER_CABLES/);
+  assert.ok(exports.svg.includes(cableType==='extensionCord'?'#4c9de0':'#d49419'));assert.match(exports.dxf,/NEEDFLEA_POWER_CABLES/);
   await page.evaluate(p=>projectIO.load(p),JSON.parse(JSON.stringify(saved)));assert.deepEqual(await items(),saved.items);
   const invalid=structuredClone(saved);invalid.items[0].cablePoints[0].wx='invalid';
   const rejected=await page.evaluate(async p=>{try{await projectIO.load(p);return false;}catch{return true;}},invalid);
@@ -60,15 +62,16 @@ try {
   await page.evaluate(()=>{metersPerUnit=null;booths.items=[];placeLayoutItem(0,0);});
   assert.equal((await items()).length,0);assert.equal(await page.evaluate(()=>getPowerCablePreview()),null);
   assert.match(await page.$eval('#tool-hint',e=>e.textContent),/比例尺/);
-  await load();await page.select('#btn-powerStrip','30');await click(10,10);
-  assert.equal((await items()).length,1);assert.equal((await items())[0].cableLength,30);assert.equal((await items())[0].cablePoints,undefined);
+  assert.deepEqual(await page.$$eval('#btn-powerStrip option',es=>es.map(e=>e.value)),['15']);
+  const legacy={...saved,items:[{id:40,type:'powerStrip',wx:10,wy:10,cableLength:30}]};
+  await page.evaluate(p=>projectIO.load(p),legacy);assert.equal((await items())[0].cableLength,30,'Existing 30m records remain intact');
   await load();
   await page.evaluate(async()=>{
-    const {VenueScene}=await import('./scene-three.js?v=18'),draw=VenueScene.prototype.draw;
+    const {VenueScene}=await import('./scene-three.js?v=19'),draw=VenueScene.prototype.draw;
     VenueScene.prototype.draw=function(){window.cableScene=this;return draw.call(this);};
   });
   await page.click('#btn-environment');await page.waitForFunction(()=>_3dMode&&window.cableScene&&!document.querySelector('#btn-environment').disabled);
-  await page.select('#btn-powerStrip','15');
+  await chooseCable();
   const scenePoint=async(x,y)=>page.evaluate(([x,y])=>{const s=cableScene,r=s.renderer.domElement.getBoundingClientRect(),p=s.position(x,y,0).project(s.camera);return{x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};},[x,y]);
   for(const xy of [[7,7],[13,7],[13,11]]){const p=await scenePoint(...xy);await page.mouse.click(p.x,p.y);}
   assert.equal((await items()).length,0);
@@ -78,8 +81,8 @@ try {
   await page.screenshot({path:'/tmp/needflea-power-cable-3d-preview.png'});
   await page.mouse.click(hover3D.x,hover3D.y);await page.waitForFunction(()=>booths.items.length===1);
   assert.ok(await page.evaluate(()=>Math.abs(BoothSystem.cablePathMeters(booths.items[0].cablePoints,metersPerUnit)-15)<1e-7));
-  await page.waitForFunction(()=>cableScene.scene.children.some(g=>g.userData.annotationType==='powerStrip'&&g.getObjectByName('annotation-stroke')));
+  await page.waitForFunction(t=>cableScene.scene.children.some(g=>g.userData.annotationType===t&&g.getObjectByName('annotation-stroke')),{},cableType);
   await page.screenshot({path:'/tmp/needflea-power-cable-3d-completed.png'});
   assert.deepEqual(errors,[]);
-  console.log('PASS 15m cable: 2D/3D segmented UI and preview, exact cap, partial exclusion, cancel, segment hit/drag/copy, JSON/SVG/DXF, invalid import, CAD mm precision, calibration gate; 30m marker retained');
+  console.log('PASS '+cableType+' 15m cable: 2D/3D segmented UI and preview, exact cap, partial exclusion, cancel, segment hit/drag/copy, JSON/SVG/DXF, invalid import, CAD mm precision, calibration gate; no new 30m option, legacy data retained');
 } finally {await browser.close();}

@@ -456,15 +456,16 @@ export class VenueScene {
     if(item.type==='zone') {
       const font=Number.isFinite(item.fontSize)?THREE.MathUtils.clamp(item.fontSize,8,60):14;
       text(item.label,local(item.wx,item.wy),font);
-    } else if(item.type==='powerStrip'||item.type==='powerBox') {
-      if(item.type==='powerStrip'&&Array.isArray(item.cablePoints))stroke(item.cablePoints.map(p=>local(p.wx,p.wy)),2*pixelMeters,'#d49419',!!item._cablePreview);
+    } else if(item.type==='powerStrip'||item.type==='extensionCord'||item.type==='powerBox') {
+      if((item.type==='powerStrip'||item.type==='extensionCord')&&Array.isArray(item.cablePoints))stroke(item.cablePoints.map(p=>local(p.wx,p.wy)),2*pixelMeters,item.type==='extensionCord'?'#4c9de0':'#d49419',!!item._cablePreview);
       const canvas=document.createElement('canvas');canvas.width=192;canvas.height=160;
       const ctx=canvas.getContext('2d');ctx.scale(4,4);
       if(item.type==='powerBox') BoothSystem.drawPowerBoxIcon(ctx,24,18,32,item.level);
+      else if(item.type==='extensionCord')BoothSystem.drawExtensionCordIcon(ctx,24,18);
       else BoothSystem.drawPowerStripIcon(ctx,24,18,32,item.cableLength);
       const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
       const mesh=new THREE.Mesh(new THREE.PlaneGeometry(48*pixelMeters,40*pixelMeters),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthTest:true,depthWrite:false,side:THREE.DoubleSide}));
-      const p=local(item.wx,item.wy);mesh.position.set(p.x,p.y,.003);mesh.name=item.type==='powerBox'?'annotation-power-box':'annotation-power-strip';group.add(mesh);
+      const p=local(item.wx,item.wy);mesh.position.set(p.x,p.y,.003);mesh.name=item.type==='powerBox'?'annotation-power-box':item.type==='extensionCord'?'annotation-extension-cord':'annotation-power-strip';group.add(mesh);
     } else if(item.type==='guard'||item.type==='fire') {
       text(item.label||({guard:'👮',fire:'🧯'}[item.type]),local(item.wx,item.wy),20);
     } else if(item.type==='line'&&Array.isArray(item.pts)) {

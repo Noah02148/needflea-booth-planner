@@ -11,7 +11,7 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(process.env.NEEDFLEA_URL||'http://127.0.0.1:3002',{waitUntil:'networkidle0'});
   await page.evaluate(async()=>{
-    const {VenueScene}=await import('./scene-three.js?v=18'),draw=VenueScene.prototype.draw;
+    const {VenueScene}=await import('./scene-three.js?v=19'),draw=VenueScene.prototype.draw;
     VenueScene.prototype.draw=function(){window.annotationScene=this;return draw.call(this);};
     const dxf=['0','SECTION','2','ENTITIES',...[[0,0,20000,0],[20000,0,20000,15000],[20000,15000,0,15000],[0,15000,0,0]].flatMap(([a,b,c,d])=>['0','LINE','8','Boundary','10',a,'20',b,'11',c,'21',d]),'0','ENDSEC','0','EOF'].join('\n');
     await projectIO.load({version:3,cadFile:{name:'annotation-fixture.dxf',base64:btoa(dxf)},metersPerUnit:.001,items:[
@@ -26,7 +26,8 @@ try {
       {id:10,type:'powerStrip',wx:18000,wy:4000,cableLength:30},
       {id:11,type:'powerBox',wx:16000,wy:5000,level:2},
       {id:12,type:'powerBox',wx:18000,wy:6000,level:3},
-      {id:13,type:'powerStrip',wx:18000,wy:8000,cableLength:15}
+      {id:13,type:'powerStrip',wx:18000,wy:8000,cableLength:15},
+      {id:14,type:'extensionCord',wx:12000,wy:8000,cableLength:15,cablePoints:[{wx:1000,wy:12000},{wx:12000,wy:12000},{wx:12000,wy:8000}]}
     ],environment:{schema:'needflea-environment/1',objects:[{id:77,type:'column',x:4000,y:4000,width:2,depth:2,height:3,angle:0,color:'#ff00ff'}]}});
   });
   const original=await page.evaluate(()=>structuredClone(booths.items));
@@ -35,11 +36,13 @@ try {
     const {Vector3,Quaternion}=await import('three');
     return annotationScene.scene.children.filter(g=>g.userData.annotationType).map(g=>{
       const text=g.getObjectByName('annotation-text'),head=g.getObjectByName('annotation-arrowhead');
-      const power=g.getObjectByName('annotation-power-strip')||g.getObjectByName('annotation-power-box');
+      const power=g.getObjectByName('annotation-power-strip')||g.getObjectByName('annotation-power-box')||g.getObjectByName('annotation-extension-cord');
       return {id:g.userData.boothId,type:g.userData.annotationType,ground:!text||new Vector3(0,0,1).applyQuaternion(text.getWorldQuaternion(new Quaternion())).y>.999,position:text?.getWorldPosition(new Vector3()).toArray(),width:text?.geometry.parameters.width,alpha:text?.material.map.image.getContext('2d').getImageData(0,0,1,1).data[3],depth:!text||text.material.depthTest,head:head?.geometry.attributes.position.count,strokes:g.children.filter(c=>c.name==='annotation-stroke').length,canopy:!!g.getObjectByName('heater-canopy'),power:power&&{depth:power.material.depthTest,alpha:power.material.map.image.getContext('2d').getImageData(0,0,1,1).data[3]}};
     });
   });
-  assert.equal(details.length,12);assert.ok(details.every(g=>g.ground&&g.depth));
+  assert.equal(details.length,13);assert.ok(details.every(g=>g.ground&&g.depth));
+  assert.deepEqual(details.find(g=>g.type==='extensionCord')?.power,{depth:true,alpha:0});
+  assert.equal(details.find(g=>g.type==='extensionCord')?.strokes,1);
   assert.equal(details.filter(g=>g.type==='powerBox').length,2);
   assert.ok(details.filter(g=>g.type==='powerBox').every(g=>g.power?.depth&&g.power.alpha===0));
   assert.deepEqual(details.find(g=>g.type==='powerStrip')?.power,{depth:true,alpha:0});

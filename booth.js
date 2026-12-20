@@ -9,18 +9,33 @@ class BoothSystem {
     return points.slice(1).reduce((total,p,i)=>total+Math.hypot(p.wx-points[i].wx,p.wy-points[i].wy)*mpu,0);
   }
 
-  static drawPowerCable(ctx, points, project, preview = false, selected = false) {
+  static drawPowerCable(ctx, points, project, preview = false, selected = false, color = '#d49419') {
     if (!Array.isArray(points) || points.length<2) return;
-    ctx.save();ctx.strokeStyle=selected?'#32a56f':'#d49419';ctx.lineWidth=selected?3:2;
+    ctx.save();ctx.strokeStyle=selected?'#32a56f':color;ctx.lineWidth=selected?3:2;
     ctx.lineJoin='round';ctx.lineCap='round';if(preview)ctx.setLineDash([6,4]);
     ctx.beginPath();points.forEach((p,i)=>{const q=project(p);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);});ctx.stroke();
     ctx.restore();
   }
 
   static facilityLabel(item) {
+    if (item.type === 'extensionCord') return '15米延长线';
     if (item.type === 'powerStrip') return [15,30].includes(item.cableLength) ? `${item.cableLength}米插线板` : '插线板（长度未设置）';
     if (item.type === 'powerBox') return item.level === 2 ? '二级电箱' : item.level === 3 ? '三级电箱' : '电箱（级别未设置）';
     return '';
+  }
+
+  static drawExtensionCordIcon(ctx, x, y, size = 32) {
+    ctx.save();ctx.translate(x,y);ctx.scale(size/32,size/32);
+    ctx.strokeStyle='#22628d';ctx.lineWidth=1.5;ctx.fillStyle='#d9edff';
+    ctx.beginPath();ctx.moveTo(-15,0);ctx.lineTo(-8,0);ctx.stroke();
+    ctx.beginPath();ctx.roundRect(-8,-6,18,12,3);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#22628d';ctx.fillRect(4,-3,1.5,6);ctx.fillRect(7,-3,1.5,6);
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(-13,8,26,12,2);ctx.fill();ctx.stroke();
+    ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#22628d';ctx.fillText('15m',0,14);ctx.restore();
+  }
+
+  static extensionCordSVG(x, y, size = 32) {
+    return `<g transform="translate(${x} ${y}) scale(${size/32})"><title>15米延长线</title><path d="M-15 0H-8" stroke="#22628d" stroke-width="1.5"/><rect x="-8" y="-6" width="18" height="12" rx="3" fill="#d9edff" stroke="#22628d" stroke-width="1.5"/><path d="M4-3V3M7-3V3" stroke="#22628d" stroke-width="1.5"/><rect x="-13" y="8" width="26" height="12" rx="2" fill="#fff" stroke="#22628d"/><text x="0" y="18" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#22628d">15m</text></g>`;
   }
 
   static drawPowerBoxIcon(ctx, x, y, size = 32, level) {
@@ -173,8 +188,13 @@ class BoothSystem {
     return item;
   }
 
-  addPowerStrip(worldX, worldY, cableLength = 15) {
-    const item = { id: this.nextId++, type: 'powerStrip', wx: worldX, wy: worldY, cableLength: cableLength === 30 ? 30 : 15 };
+  addPowerStrip(worldX, worldY) {
+    const item = { id: this.nextId++, type: 'powerStrip', wx: worldX, wy: worldY, cableLength: 15 };
+    this.items.push(item); return item;
+  }
+
+  addExtensionCord(worldX, worldY) {
+    const item = { id: this.nextId++, type: 'extensionCord', wx: worldX, wy: worldY, cableLength: 15 };
     this.items.push(item); return item;
   }
 
@@ -240,7 +260,7 @@ class BoothSystem {
   }
 
   _hit(item, wx, wy, TOL) {
-    if(item.type==='powerStrip'&&Array.isArray(item.cablePoints)) {
+    if((item.type==='powerStrip'||item.type==='extensionCord')&&Array.isArray(item.cablePoints)) {
       for(let i=1;i<item.cablePoints.length;i++) {
         const a=item.cablePoints[i-1],b=item.cablePoints[i];
         if(this._ptLineDistSq(wx,wy,a.wx,a.wy,b.wx,b.wy)<TOL*TOL)return true;
@@ -256,7 +276,7 @@ class BoothSystem {
       return lx >= -item.ww/2 - TOL && lx <= item.ww/2 + TOL &&
              ly >= -item.wh/2 - TOL && ly <= item.wh/2 + TOL;
     }
-    if (item.type === 'guard' || item.type === 'fire' || item.type === 'heater' || item.type === 'powerStrip' || item.type === 'powerBox') {
+    if (item.type === 'guard' || item.type === 'fire' || item.type === 'heater' || item.type === 'powerStrip' || item.type === 'extensionCord' || item.type === 'powerBox') {
       return Math.hypot(wx - item.wx, wy - item.wy) < TOL * 3;
     }
     if (item.type === 'arrow') {
@@ -439,7 +459,7 @@ class BoothSystem {
 
   _drawItem(ctx, R, item) {
     const sel = item.id === this.selectedId || this.selectedIds.has(item.id);
-    if(item.type==='powerStrip') BoothSystem.drawPowerCable(ctx,item.cablePoints,p=>({x:R.wx(p.wx),y:R.wy(p.wy)}),item._cablePreview,sel);
+    if(item.type==='powerStrip'||item.type==='extensionCord') BoothSystem.drawPowerCable(ctx,item.cablePoints,p=>({x:R.wx(p.wx),y:R.wy(p.wy)}),item._cablePreview,sel,item.type==='extensionCord'?'#4c9de0':'#d49419');
 
     if (item.type === 'booth') {
       const cx = R.wx(item.wx + item.ww / 2);
@@ -602,7 +622,7 @@ class BoothSystem {
       }
       ctx.restore();
 
-    } else if (item.type === 'fire' || item.type === 'heater' || item.type === 'powerStrip' || item.type === 'powerBox') {
+    } else if (item.type === 'fire' || item.type === 'heater' || item.type === 'powerStrip' || item.type === 'extensionCord' || item.type === 'powerBox') {
       const sx = R.wx(item.wx), sy = R.wy(item.wy);
       ctx.save();
       ctx.font = '20px serif';
@@ -610,6 +630,7 @@ class BoothSystem {
       ctx.textBaseline = 'middle';
       if (item.type === 'heater') BoothSystem.drawHeaterIcon(ctx, sx, sy);
       else if (item.type === 'powerStrip') BoothSystem.drawPowerStripIcon(ctx, sx, sy, 32, item.cableLength);
+      else if (item.type === 'extensionCord') BoothSystem.drawExtensionCordIcon(ctx, sx, sy);
       else if (item.type === 'powerBox') BoothSystem.drawPowerBoxIcon(ctx, sx, sy, 32, item.level);
       else ctx.fillText('🧯', sx, sy);
       if (sel) {
@@ -750,12 +771,12 @@ class BoothSystem {
     const booths = this.items.filter(i => i.type === 'booth');
     const counts = {};
     booths.forEach(b => { counts[b.cat] = (counts[b.cat] || 0) + 1; });
-    const powerStripCounts={},powerBoxCounts={};
+    const powerStripCounts={},powerBoxCounts={},extensionCordCounts={};
     for(const item of this.items) {
-      const group=item.type==='powerStrip'?powerStripCounts:item.type==='powerBox'?powerBoxCounts:null;
+      const group=item.type==='powerStrip'?powerStripCounts:item.type==='powerBox'?powerBoxCounts:item.type==='extensionCord'?extensionCordCounts:null;
       if(group){const name=BoothSystem.facilityLabel(item);group[name]=(group[name]||0)+1;}
     }
-    return { total: booths.length, guards: this.items.filter(i => i.type === 'guard').length, fires: this.items.filter(i => i.type === 'fire').length, heaters: this.items.filter(i => i.type === 'heater').length, powerStrips: this.items.filter(i => i.type === 'powerStrip').length, powerBoxes: this.items.filter(i => i.type === 'powerBox').length, powerStripCounts, powerBoxCounts, counts };
+    return { total: booths.length, guards: this.items.filter(i => i.type === 'guard').length, fires: this.items.filter(i => i.type === 'fire').length, heaters: this.items.filter(i => i.type === 'heater').length, powerStrips: this.items.filter(i => i.type === 'powerStrip').length, powerBoxes: this.items.filter(i => i.type === 'powerBox').length, extensionCords: this.items.filter(i => i.type === 'extensionCord').length, powerStripCounts, powerBoxCounts, extensionCordCounts, counts };
   }
 
   // ── HELPERS ───────────────────────────────────────────────
@@ -807,12 +828,12 @@ class BoothSystem {
         out += `  0\nTEXT\n  8\nNEEDFLEA_HEATERS\n 62\n30\n`;
         out += ` 10\n${item.wx.toFixed(4)}\n 20\n${item.wy.toFixed(4)}\n 40\n2\n  1\n[取暖器]\n`;
 
-      } else if (item.type === 'powerStrip') {
+      } else if (item.type === 'powerStrip' || item.type === 'extensionCord') {
         if(Array.isArray(item.cablePoints)&&item.cablePoints.length>1) {
-          out+=`  0\nLWPOLYLINE\n  8\nNEEDFLEA_POWER_CABLES\n 62\n2\n 70\n0\n 90\n${item.cablePoints.length}\n`;
+          out+=`  0\nLWPOLYLINE\n  8\nNEEDFLEA_POWER_CABLES\n 62\n${item.type==='extensionCord'?5:2}\n 70\n0\n 90\n${item.cablePoints.length}\n`;
           for(const p of item.cablePoints)out+=` 10\n${p.wx}\n 20\n${p.wy}\n`;
         }
-        out += `  0\nTEXT\n  8\nNEEDFLEA_POWER_STRIPS\n 62\n7\n`;
+        out += `  0\nTEXT\n  8\n${item.type==='extensionCord'?'NEEDFLEA_EXTENSION_CORDS':'NEEDFLEA_POWER_STRIPS'}\n 62\n7\n`;
         out += ` 10\n${item.wx.toFixed(4)}\n 20\n${item.wy.toFixed(4)}\n 40\n2\n  1\n[${BoothSystem.facilityLabel(item)}]\n`;
 
       } else if (item.type === 'powerBox') {

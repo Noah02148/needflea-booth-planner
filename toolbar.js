@@ -2,11 +2,11 @@
 (() => {
   const tabs = [...document.querySelectorAll('[data-toolbar-group]')];
   const groups = {
-    booth: 'layout', guard: 'layout', fire: 'layout', heater: 'layout', powerStrip: 'layout', powerBox: 'layout',
+    booth: 'layout', guard: 'layout', fire: 'layout', heater: 'layout', powerStrip: 'layout', extensionCord: 'layout', powerBox: 'layout',
     arrow: 'draw', zone: 'draw', line: 'draw', measure: 'draw', dim: 'draw', area: 'draw', eraser: 'draw',
     _calib: 'files', crop: 'view',
   };
-  const names = { select: '选择', booth: '放置摊位', guard: '安保', fire: '灭火器', heater: '取暖器', powerStrip: '插线板', powerBox: '电箱', arrow: '动线', zone: '文字', line: '画线', measure: '测距', dim: '标距', area: '测面积', eraser: '橡皮擦', _calib: '定比例尺', crop: '截取导出', 'photo-camera': '标注拍摄位置' };
+  const names = { select: '选择', booth: '放置摊位', guard: '安保', fire: '灭火器', heater: '取暖器', powerStrip: '插线板', extensionCord: '15米延长线', powerBox: '电箱', arrow: '动线', zone: '文字', line: '画线', measure: '测距', dim: '标距', area: '测面积', eraser: '橡皮擦', _calib: '定比例尺', crop: '截取导出', 'photo-camera': '标注拍摄位置' };
   function showGroup(group, focus = false) {
     tabs.forEach(tab => {
       const active = tab.dataset.toolbarGroup === group;
@@ -52,6 +52,6 @@
     const tool = event.detail.tool;
     document.getElementById('toolbar-current-tool').textContent = '当前：' + (names[tool] || '环境编辑');
     if (groups[tool]) showGroup(groups[tool]);
-    if (['booth', 'guard', 'fire', 'heater', 'powerStrip', 'powerBox'].includes(tool)) showLayoutTab('booths');
+    if (['booth', 'guard', 'fire', 'heater', 'powerStrip', 'extensionCord', 'powerBox'].includes(tool)) showLayoutTab('booths');
   });
 })();

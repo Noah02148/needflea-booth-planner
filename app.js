@@ -501,7 +501,7 @@ function _closeCropAndExport() {
     // Build legend
     const stats = booths.getStats();
     const cats = Object.entries(stats.counts);
-    const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips || stats.powerBoxes ? 280 : 0;
+    const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips || stats.extensionCords || stats.powerBoxes ? 280 : 0;
 
     // Export: rectangular image with legend
     const scale = 2;
@@ -610,7 +610,7 @@ function _drawExportLegend(ectx, lx, ly, w, stats, cats, showCounts = true) {
   if (stats.guards > 0) { row('安保点', showCounts ? stats.guards : null, y); y += 26; }
   if (stats.fires > 0) { row('灭火器', showCounts ? stats.fires : null, y); y += 26; }
   if (stats.heaters > 0) { row('取暖器', showCounts ? stats.heaters : null, y); y += 26; }
-  for (const [name,count] of Object.entries({...stats.powerStripCounts,...stats.powerBoxCounts})) {
+  for (const [name,count] of Object.entries({...stats.powerStripCounts,...stats.extensionCordCounts,...stats.powerBoxCounts})) {
     row(name, showCounts ? count : null, y); y += 26;
   }
 
@@ -1551,7 +1551,7 @@ function updateScaleInfo() {
 
 // ── TOOL MANAGEMENT ──────────────────────────────────────────────────────────
 function setTool(t) {
-  if (t !== 'powerStrip' || document.getElementById('btn-powerStrip').value !== '15') powerCableState = null;
+  if (!['powerStrip','extensionCord'].includes(t) || powerCableState && powerCableState.type!==t) powerCableState = null;
   if (t !== 'photo-camera') window.environmentUI?.cancelPhotoPlacement(false);
   tool = t;
   const hints = {
@@ -1560,7 +1560,8 @@ function setTool(t) {
     guard: '点击放置安保点位',
     fire: '点击放置灭火器',
     heater: '点击放置取暖器',
-    powerStrip: document.getElementById('btn-powerStrip').value === '15' ? '点击起点后连续分段走线 · 累计15米自动结束 · Esc取消' : '点击放置30米插线板',
+    powerStrip: '15米插线板：点击起点后连续分段走线 · 累计15米自动结束 · Esc取消',
+    extensionCord: '15米延长线：点击起点后连续分段走线 · 累计15米自动结束 · Esc取消',
     powerBox: `点击放置${document.getElementById('btn-powerBox').value === '3' ? '三级' : '二级'}电箱`,
     arrow: '拖动画动线箭头',
     zone: '点击放置文字标注',
@@ -1579,7 +1580,7 @@ function setTool(t) {
   if (t !== 'line') lineState = null;
   if (t !== 'crop') { cropState = null; render(); }
   // Update toolbar active states
-  ['select','booth','guard','fire','heater','powerStrip','powerBox','arrow','zone','line','measure','dim','area','eraser'].forEach(id => {
+  ['select','booth','guard','fire','heater','powerStrip','extensionCord','powerBox','arrow','zone','line','measure','dim','area','eraser'].forEach(id => {
     const btn = document.getElementById('btn-' + id);
     if (btn) btn.classList.toggle('active', id === t);
   });
@@ -1643,12 +1644,12 @@ function getPowerCablePreview() {
   if (!powerCableState) return null;
   const state=powerCableState, points=state.hover?powerCableCandidate(state.hover.wx,state.hover.wy).points:state.points;
   const end=points[points.length-1];
-  return {id:-1,type:'powerStrip',wx:end.wx,wy:end.wy,cableLength:15,cablePoints:points,_cablePreview:true};
+  return {id:-1,type:state.type,wx:end.wx,wy:end.wy,cableLength:15,cablePoints:points,_cablePreview:true};
 }
 
 function powerCableHint(points) {
   const used=BoothSystem.cablePathMeters(points,powerCableState.mpu);
-  document.getElementById('tool-hint').textContent=`已规划 ${used.toFixed(2)} / 15.00 米 · 剩余 ${Math.max(0,15-used).toFixed(2)} 米 · 点击继续分段，超出时自动截至15米 · Esc取消`;
+  document.getElementById('tool-hint').textContent=`${powerCableState.type==='extensionCord'?'15米延长线':'15米插线板'} · 已规划 ${used.toFixed(2)} / 15.00 米 · 剩余 ${Math.max(0,15-used).toFixed(2)} 米 · 点击继续分段，超出时自动截至15米 · Esc取消`;
 }
 
 window.updatePowerCablePreview = function(wx,wy) {
@@ -1659,7 +1660,7 @@ window.updatePowerCablePreview = function(wx,wy) {
 window.getPowerCablePreview = getPowerCablePreview;
 window.cancelPowerCable = function() {
   if (!powerCableState) return false;
-  powerCableState=null;document.getElementById('tool-hint').textContent='已取消本次走线 · 点击重新选择15米插线板起点';return true;
+  const name=powerCableState.type==='extensionCord'?'延长线':'插线板';powerCableState=null;document.getElementById('tool-hint').textContent=`已取消本次走线 · 点击重新选择15米${name}起点`;return true;
 };
 
 function placePowerCable(wx,wy) {
@@ -1668,15 +1669,15 @@ function placePowerCable(wx,wy) {
   }
   if (powerCableState?.mpu!==metersPerUnit) powerCableState=null;
   if (!powerCableState) {
-    powerCableState={mpu:metersPerUnit,points:[{wx,wy}],hover:null};powerCableHint(powerCableState.points);return;
+    powerCableState={type:tool,mpu:metersPerUnit,points:[{wx,wy}],hover:null};powerCableHint(powerCableState.points);return;
   }
   const next=powerCableCandidate(wx,wy);
   if (next.points.length===powerCableState.points.length) return;
   if (next.points.length>1024) {document.getElementById('tool-hint').textContent='本次走线分段过多，请取消后减少转折点。';return;}
   if (next.complete) {
-    const end=next.points[next.points.length-1],item=booths.addPowerStrip(end.wx,end.wy,15);
+    const end=next.points[next.points.length-1],item=powerCableState.type==='extensionCord'?booths.addExtensionCord(end.wx,end.wy):booths.addPowerStrip(end.wx,end.wy);
     item.cablePoints=next.points;powerCableState=null;
-    document.getElementById('tool-hint').textContent='已完成15.00米插线板走线 · 点击开始下一条';
+    document.getElementById('tool-hint').textContent=`已完成${BoothSystem.facilityLabel(item)}走线（15.00米） · 点击开始下一条`;
   } else {powerCableState.points=next.points;powerCableState.hover=null;powerCableHint(next.points);}
 }
 
@@ -1712,9 +1713,8 @@ function placeLayoutItem(wx, wy) {
     return true;
   }
 
-  if (tool === 'powerStrip') {
-    if (document.getElementById('btn-powerStrip').value==='15') placePowerCable(wx,wy);
-    else booths.addPowerStrip(wx, wy, 30);
+  if (tool === 'powerStrip' || tool === 'extensionCord') {
+    placePowerCable(wx,wy);
     return true;
   }
 
@@ -1817,7 +1817,7 @@ canvas.addEventListener('mousedown', e => {
       dragItem = hit;
       if (hit.type === 'booth' || hit.type === 'zone') {
         dragOffset = { dwx: wx - hit.wx, dwy: wy - hit.wy };
-      } else if (hit.type === 'guard' || hit.type === 'fire' || hit.type === 'heater' || hit.type === 'powerStrip' || hit.type === 'powerBox') {
+      } else if (hit.type === 'guard' || hit.type === 'fire' || hit.type === 'heater' || hit.type === 'powerStrip' || hit.type === 'extensionCord' || hit.type === 'powerBox') {
         dragOffset = { dwx: wx - hit.wx, dwy: wy - hit.wy };
       } else if (hit.type === 'line' && hit.pts) {
         dragOffset = { dwx: wx - hit.pts[0].wx, dwy: wy - hit.pts[0].wy };
@@ -1983,7 +1983,7 @@ canvas.addEventListener('mousemove', e => {
       deltaY = newWy - dragItem.wy;
       dragItem.wx = newWx;
       dragItem.wy = newWy;
-      if(dragItem.type==='powerStrip'&&dragItem.cablePoints)for(const p of dragItem.cablePoints){p.wx+=deltaX;p.wy+=deltaY;}
+      if((dragItem.type==='powerStrip'||dragItem.type==='extensionCord')&&dragItem.cablePoints)for(const p of dragItem.cablePoints){p.wx+=deltaX;p.wy+=deltaY;}
     }
 
     // Move all other selected items by the same delta
@@ -1999,7 +1999,7 @@ canvas.addEventListener('mousemove', e => {
           other.pts.forEach(p => { p.wx += deltaX; p.wy += deltaY; });
         } else {
           other.wx += deltaX; other.wy += deltaY;
-          if(other.type==='powerStrip'&&other.cablePoints)for(const p of other.cablePoints){p.wx+=deltaX;p.wy+=deltaY;}
+          if((other.type==='powerStrip'||other.type==='extensionCord')&&other.cablePoints)for(const p of other.cablePoints){p.wx+=deltaX;p.wy+=deltaY;}
         }
       }
     }
@@ -2168,7 +2168,7 @@ canvas.addEventListener('contextmenu', e => {
   if (window.environmentUI?.deleteAt(wx, wy)) return;
   const hit = booths.hitTest(wx, wy, renderer.scale);
   if (hit) {
-    if (confirm(`删除此${hit.type === 'booth' ? '帐篷' : hit.type === 'guard' ? '安保点' : hit.type === 'fire' ? '灭火器' : hit.type === 'heater' ? '取暖器' : hit.type === 'powerStrip' || hit.type === 'powerBox' ? BoothSystem.facilityLabel(hit) : hit.type === 'arrow' ? '动线' : hit.type === 'zone' ? '功能区' : hit.type}？`)) {
+    if (confirm(`删除此${hit.type === 'booth' ? '帐篷' : hit.type === 'guard' ? '安保点' : hit.type === 'fire' ? '灭火器' : hit.type === 'heater' ? '取暖器' : hit.type === 'powerStrip' || hit.type === 'extensionCord' || hit.type === 'powerBox' ? BoothSystem.facilityLabel(hit) : hit.type === 'arrow' ? '动线' : hit.type === 'zone' ? '功能区' : hit.type}？`)) {
       booths.deleteItem(hit.id);
       hideProps();
       render();
@@ -2201,7 +2201,7 @@ canvas.addEventListener('wheel', e => {
 
 // Double-click to fit view
 canvas.addEventListener('dblclick', e => {
-  if (tool==='powerStrip'&&document.getElementById('btn-powerStrip').value==='15') {e.preventDefault();return;}
+  if (tool==='powerStrip'||tool==='extensionCord') {e.preventDefault();return;}
   if (window.environmentUI?.isPhotoPositioning()) { e.preventDefault(); return; }
   if (tool === 'line' && lineState && lineState.pts.length >= 2) {
     e.preventDefault();
@@ -2238,7 +2238,7 @@ document.addEventListener('keydown', e => {
   if (window.environmentUI?.isPhotoPositioning()) return; // Photo marker handles Esc; do not edit selected booths.
   if (e.key !== 'Escape' && e.target.closest?.('#environment-panel')) return;
   if (e.key === 'Escape') {
-    if (tool==='powerStrip') {window.cancelPowerCable();setTool('select');render();}
+    if (tool==='powerStrip'||tool==='extensionCord') {window.cancelPowerCable();setTool('select');render();}
     else if (tool === 'measure') { measureState = null; setTool('select'); render(); }
     else if (tool === 'dim') { dimState = null; setTool('select'); render(); }
     else if (tool === 'line') { lineState = null; setTool('select'); render(); }
@@ -2289,7 +2289,7 @@ document.addEventListener('keydown', e => {
         item.pts.forEach(p => { p.wx += gap; p.wy -= gap; });
       } else {
         item.wx += gap; item.wy -= gap;
-        if(item.type==='powerStrip'&&item.cablePoints)for(const p of item.cablePoints){p.wx+=gap;p.wy-=gap;}
+        if((item.type==='powerStrip'||item.type==='extensionCord')&&item.cablePoints)for(const p of item.cablePoints){p.wx+=gap;p.wy-=gap;}
       }
       booths.items.push(item);
       booths.selectedIds.add(newId);
@@ -2425,11 +2425,11 @@ function showProps(item) {
       </div>
       <button class="del-btn" onclick="deleteItemAndRender(${item.id})">删除</button>`;
 
-  } else if (item.type === 'powerStrip' || item.type === 'powerBox') {
-    const strip=item.type==='powerStrip',value=strip?item.cableLength:item.level;
+  } else if (item.type === 'powerStrip' || item.type === 'extensionCord' || item.type === 'powerBox') {
+    const cord=item.type==='extensionCord',strip=item.type==='powerStrip'||cord,value=strip?item.cableLength:item.level;
     const routed=strip&&Array.isArray(item.cablePoints);
-    const options=strip?[[15,'15米插线板'],[30,'30米插线板']]:[[2,'二级电箱'],[3,'三级电箱']];
-    content.innerHTML=`<div class="prop-row"><label>${strip?'插线板长度':'电箱级别'}</label><select aria-label="设施规格" ${routed?'disabled':''} onchange="updateItem(${item.id},'${strip?'cableLength':'level'}',+this.value)">${options.some(([v])=>v===value)?'':'<option value="" selected disabled>未设置，请选择</option>'}${options.map(([v,label])=>`<option value="${v}" ${v===value?'selected':''}>${label}</option>`).join('')}</select></div>${routed?`<div style="font-size:12px;margin:8px 0">已规划 ${BoothSystem.cablePathMeters(item.cablePoints,metersPerUnit||0).toFixed(2)} 米 · ${item.cablePoints.length-1} 段</div>`:''}<button class="del-btn" onclick="deleteItemAndRender(${item.id})">删除</button>`;
+    const options=cord?[[15,'15米延长线']]:strip?[[15,'15米插线板'],...(value===30?[[30,'30米插线板（历史记录）']]:[])]:[[2,'二级电箱'],[3,'三级电箱']];
+    content.innerHTML=`<div class="prop-row"><label>${cord?'延长线长度':strip?'插线板长度':'电箱级别'}</label><select aria-label="设施规格" ${routed?'disabled':''} onchange="updateItem(${item.id},'${strip?'cableLength':'level'}',+this.value)">${options.some(([v])=>v===value)?'':'<option value="" selected disabled>未设置，请选择</option>'}${options.map(([v,label])=>`<option value="${v}" ${v===value?'selected':''}>${label}</option>`).join('')}</select></div>${routed?`<div style="font-size:12px;margin:8px 0">已规划 ${BoothSystem.cablePathMeters(item.cablePoints,metersPerUnit||0).toFixed(2)} 米 · ${item.cablePoints.length-1} 段</div>`:''}<button class="del-btn" onclick="deleteItemAndRender(${item.id})">删除</button>`;
   } else if (item.type === 'zone') {
     const fs = item.fontSize || 14;
     content.innerHTML = `
@@ -2546,7 +2546,7 @@ window.deleteItemAndRender = function(id) {
 function updateStats() {
   const s = booths.getStats();
   const el = document.getElementById('stats-content');
-  if (s.total === 0 && s.guards === 0 && s.fires === 0 && s.heaters === 0 && s.powerStrips === 0 && s.powerBoxes === 0) {
+  if (s.total === 0 && s.guards === 0 && s.fires === 0 && s.heaters === 0 && s.powerStrips === 0 && s.powerBoxes === 0 && s.extensionCords === 0) {
     el.innerHTML = '<div class="stat-row" style="color:var(--text3);font-style:italic">暂无标注</div>';
     return;
   }
@@ -2558,7 +2558,7 @@ function updateStats() {
   html += `<div class="stat-row" style="margin-top:4px"><span>安保点</span><span class="num">${s.guards}</span></div>`;
   html += `<div class="stat-row"><span>灭火器</span><span class="num">${s.fires}</span></div>`;
   html += `<div class="stat-row"><span>取暖器</span><span class="num">${s.heaters}</span></div>`;
-  for(const [group,total,name] of [[s.powerStripCounts,s.powerStrips,'插线板'],[s.powerBoxCounts,s.powerBoxes,'电箱']]) {
+  for(const [group,total,name] of [[s.powerStripCounts,s.powerStrips,'插线板'],[s.extensionCordCounts,s.extensionCords,'延长线'],[s.powerBoxCounts,s.powerBoxes,'电箱']]) {
     const rows=total?Object.entries(group):[[name,0]];
     for(const [label,n] of rows) html+=`<div class="stat-row"><span>${label}</span><span class="num">${n}</span></div>`;
   }
@@ -2588,7 +2588,7 @@ function exportPNG() {
   // Build legend
   const stats = booths.getStats();
   const cats = Object.entries(stats.counts);
-  const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips || stats.powerBoxes ? 280 : 0;
+  const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips || stats.extensionCords || stats.powerBoxes ? 280 : 0;
 
   // Create export canvas with legend panel on right
   const srcW = canvas.width, srcH = canvas.height;
@@ -2641,7 +2641,7 @@ function exportZonePlan() {
   // Legend without counts
   const stats = booths.getStats();
   const cats = Object.entries(stats.counts);
-  const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips || stats.powerBoxes ? 280 : 0;
+  const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips || stats.extensionCords || stats.powerBoxes ? 280 : 0;
   const srcW = canvas.width, srcH = canvas.height;
   const exportCanvas = document.createElement('canvas');
   exportCanvas.width = srcW + legendW;
@@ -2876,12 +2876,12 @@ function _venueAnnotationsSVG(scale, offsetX, offsetY) {
       svg += `<text x="${px(item.wx)}" y="${py(item.wy)}" text-anchor="middle" dominant-baseline="central" font-size="14">🧯</text>\n`;
     } else if (item.type === 'heater') {
       svg += BoothSystem.heaterSVG(px(item.wx), py(item.wy));
-    } else if (item.type === 'powerStrip') {
+    } else if (item.type === 'powerStrip' || item.type === 'extensionCord') {
       if(Array.isArray(item.cablePoints)&&item.cablePoints.length>1) {
         const d=item.cablePoints.map((p,i)=>`${i?'L':'M'}${px(p.wx)},${py(p.wy)}`).join(' ');
-        svg+=`<path d="${d}" fill="none" stroke="#d49419" stroke-width="2" stroke-linejoin="round"/>`;
+        svg+=`<path d="${d}" fill="none" stroke="${item.type==='extensionCord'?'#4c9de0':'#d49419'}" stroke-width="2" stroke-linejoin="round"/>`;
       }
-      svg += BoothSystem.powerStripSVG(px(item.wx), py(item.wy), 32, item.cableLength);
+      svg += item.type==='extensionCord'?BoothSystem.extensionCordSVG(px(item.wx),py(item.wy)):BoothSystem.powerStripSVG(px(item.wx), py(item.wy), 32, item.cableLength);
     } else if (item.type === 'powerBox') {
       svg += BoothSystem.powerBoxSVG(px(item.wx), py(item.wy), 32, item.level);
     } else if (item.type === 'arrow') {
@@ -3034,7 +3034,7 @@ function saveProject() {
 async function applyProjectData(data) {
   if (!data || !data.version || !Array.isArray(data.items)) throw new Error('无效的项目文件');
   for(const item of data.items) {
-    if(item?.type==='powerStrip'&&item.cablePoints!==undefined) {
+    if((item?.type==='powerStrip'||item?.type==='extensionCord')&&item.cablePoints!==undefined) {
       const points=item.cablePoints;
       if(!Array.isArray(points)||points.length<2||points.length>1024||!points.every(p=>Number.isFinite(p?.wx)&&Number.isFinite(p?.wy))||!Number.isFinite(item.wx)||!Number.isFinite(item.wy)||Math.hypot(points[points.length-1].wx-item.wx,points[points.length-1].wy-item.wy)>1e-7)throw new Error('插线板走线数据无效，末端位置须与标记一致。');
     }
