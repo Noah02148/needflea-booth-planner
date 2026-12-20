@@ -186,7 +186,8 @@
   async function refresh(fit = false) {
     if (!scene || !_3dMode) return;
     const b = bounds();
-    await scene.update({ bounds: b, mpu: metersPerUnit, environment: state, booths, planPixelMeters: metersPerUnit / Math.max(renderer.scale, 1e-9), dark: darkMode, floorImage: floorImage(b) }, fit);
+    const preview=window.getPowerCablePreview?.(),displayBooths=preview?Object.assign(Object.create(booths),{items:[...booths.items,preview]}):booths;
+    await scene.update({ bounds: b, mpu: metersPerUnit, environment: state, booths:displayBooths, planPixelMeters: metersPerUnit / Math.max(renderer.scale, 1e-9), dark: darkMode, floorImage: floorImage(b) }, fit);
   }
   function cancel() {
     mode = null; firstPoint = null; boundaryDraft = null; $('env-finish-boundary').hidden = true; $('env-cancel').hidden = true;
@@ -201,6 +202,7 @@
     });
   }
   function deleteAt(x, y, hit) {
+    if(window.cancelPowerCable?.()){render();return true;}
     if (mode || boundaryDraft || photoPlacement) { finishPhotoPlacement(); cancel(); render(); return true; }
     if (!hit && booths.hitTest(x, y, renderer.scale)) return false;
     const booth = hit?.kind === 'booth' ? booths.getItem(hit.id) : null;
@@ -583,9 +585,9 @@
       const button = $('btn-environment'); button.disabled = true;
       try {
         if (!scene) {
-          loading ||= import('./scene-three.js?v=17').then(module => module.VenueScene).catch(err => { loading = null; throw err; });
+          loading ||= import('./scene-three.js?v=18').then(module => module.VenueScene).catch(err => { loading = null; throw err; });
           const Viewer = await loading;
-          scene = new Viewer(host, groundClick, deleteAt);
+          scene = new Viewer(host, groundClick, deleteAt, point=>{if(window.updatePowerCablePreview?.(point.x,point.y))render();});
         }
         _3dMode = true; if (_isoRenderer) _isoRenderer.active = false;
         canvas.style.visibility = 'hidden'; host.hidden = false; hud.hidden = false;

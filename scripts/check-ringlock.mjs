@@ -11,7 +11,7 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(process.env.NEEDFLEA_URL||'http://127.0.0.1:3002',{waitUntil:'networkidle0'});
   await page.evaluate(async()=>{
-    const {VenueScene}=await import('./scene-three.js?v=17'), draw=VenueScene.prototype.draw;
+    const {VenueScene}=await import('./scene-three.js?v=18'), draw=VenueScene.prototype.draw;
     VenueScene.prototype.draw=function(){window.ringScene=this;return draw.call(this);};
     const corners=[{sx:-1,sy:1},{sx:1,sy:1},{sx:-1,sy:-1},{sx:1,sy:-1}];
     const items=[{id:1,type:'booth',boothStyle:'tent',wx:1,wy:1,ww:2,wh:2,size:'2x2',angle:0,label:'标准 2×2',cat:'二手'},...corners.map((c,i)=>({id:i+2,type:'booth',boothStyle:'tent-yard',wx:5+(i%2)*5,wy:1+Math.floor(i/2)*5,ww:4,wh:2,size:'4x2',angle:i*30,label:`复合 ${i+1}`,cat:'二手',tentCorner:c}))];

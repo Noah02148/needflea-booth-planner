@@ -18,6 +18,12 @@ try {
     assert.equal(await page.evaluate(()=>tool),type);
     const point=await page.evaluate(x=>{const r=canvas.getBoundingClientRect();return{x:r.left+renderer.wx(x),y:r.top+renderer.wy(10)};},x);
     await page.mouse.click(point.x,point.y);
+    if(type==='powerStrip'&&value==='15') {
+      for(const p of [[12,10],[12,19]]) {
+        const q=await page.evaluate(([x,y])=>{const r=canvas.getBoundingClientRect();return{x:r.left+renderer.wx(x),y:r.top+renderer.wy(y)};},p);
+        await page.mouse.click(q.x,q.y);
+      }
+    }
   }
   const stats=await page.evaluate(()=>booths.getStats());
   assert.equal(stats.total,0);assert.equal(stats.powerStrips,2);assert.equal(stats.powerBoxes,2);
@@ -28,10 +34,13 @@ try {
   assert.equal(await page.$eval('#btn-powerBox',e=>e.value),'3');
   await page.click('#btn-select');
   await page.evaluate(()=>{booths.selectedId=1;booths.selectedIds=new Set([1]);showProps(booths.items[0]);});
-  await page.select('#prop-content select','30');
-  assert.equal(await page.evaluate(()=>booths.items[0].cableLength),30);
-  assert.equal(await page.evaluate(()=>booths.items[1].cableLength),30);
+  assert.equal(await page.$eval('#prop-content select',e=>e.disabled),true,'A routed physical 15m cable retains its specified length');
+  assert.ok(await page.evaluate(()=>Math.abs(BoothSystem.cablePathMeters(booths.items[0].cablePoints,metersPerUnit)-15)<1e-7));
+  await page.evaluate(()=>{booths.selectedId=2;booths.selectedIds=new Set([2]);showProps(booths.items[1]);});
   await page.select('#prop-content select','15');
+  assert.equal(await page.evaluate(()=>booths.items[1].cableLength),15);
+  await page.select('#prop-content select','30');
+  assert.equal(await page.evaluate(()=>booths.items[1].cableLength),30);
   await page.evaluate(()=>{booths.selectedId=3;booths.selectedIds=new Set([3]);showProps(booths.items[2]);});
   await page.select('#prop-content select','3');
   assert.equal(await page.evaluate(()=>booths.items[2].level),3);

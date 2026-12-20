@@ -3,7 +3,7 @@ import { OrbitControls } from './vendor/three/OrbitControls.js';
 
 // CAD (X,Y-up) -> Three (X,Y-height,Z), rebased near the venue centre.
 export class VenueScene {
-  constructor(host, onGroundClick, onContextClick) {
+  constructor(host, onGroundClick, onContextClick, onGroundMove) {
     this.host = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -41,6 +41,13 @@ export class VenueScene {
     this.ray = new THREE.Raycaster();
     this.renderer.domElement.addEventListener('pointerdown', e => { this.down = [e.clientX, e.clientY]; canvas.focus({ preventScroll: true }); });
     this.renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+    if(onGroundMove)this.renderer.domElement.addEventListener('pointermove',e=>{
+      if(e.buttons||!this.frame)return;
+      const rect=this.renderer.domElement.getBoundingClientRect();
+      this.ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),this.camera);
+      const p=this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),new THREE.Vector3());
+      if(p)onGroundMove({x:p.x/this.frame.mpu+this.frame.cx,y:-p.z/this.frame.mpu+this.frame.cy});
+    });
     this.renderer.domElement.addEventListener('pointerup', e => {
       if (![0, 2].includes(e.button) || !this.down || Math.hypot(e.clientX - this.down[0], e.clientY - this.down[1]) > 4) return;
       const rect = this.renderer.domElement.getBoundingClientRect();
@@ -450,6 +457,7 @@ export class VenueScene {
       const font=Number.isFinite(item.fontSize)?THREE.MathUtils.clamp(item.fontSize,8,60):14;
       text(item.label,local(item.wx,item.wy),font);
     } else if(item.type==='powerStrip'||item.type==='powerBox') {
+      if(item.type==='powerStrip'&&Array.isArray(item.cablePoints))stroke(item.cablePoints.map(p=>local(p.wx,p.wy)),2*pixelMeters,'#d49419',!!item._cablePreview);
       const canvas=document.createElement('canvas');canvas.width=192;canvas.height=160;
       const ctx=canvas.getContext('2d');ctx.scale(4,4);
       if(item.type==='powerBox') BoothSystem.drawPowerBoxIcon(ctx,24,18,32,item.level);

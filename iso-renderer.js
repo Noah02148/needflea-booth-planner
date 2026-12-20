@@ -225,6 +225,7 @@ class IsoRenderer {
         expand(a.wx2 * mpu, a.wy2 * mpu, 0);
       } else if (a.type === 'zone' || a.type === 'guard' || a.type === 'fire' || a.type === 'heater' || a.type === 'powerStrip' || a.type === 'powerBox') {
         expand(a.wx * mpu, a.wy * mpu, 0);
+        if(a.type==='powerStrip'&&a.cablePoints)for(const p of a.cablePoints)expand(p.wx*mpu,p.wy*mpu,0);
       } else if (a.type === 'line' && a.pts) {
         a.pts.forEach(p => expand(p.wx * mpu, p.wy * mpu, 0));
       }
@@ -256,6 +257,7 @@ class IsoRenderer {
         BoothSystem.drawHeaterIcon(ctx, p.x, p.y);
       }
       else if (a.type === 'powerStrip') {
+        BoothSystem.drawPowerCable(ctx,a.cablePoints,p=>this.toScreen(p.wx*mpu,p.wy*mpu,0),a._cablePreview);
         const p = this.toScreen(a.wx * mpu, a.wy * mpu, 0);
         BoothSystem.drawPowerStripIcon(ctx, p.x, p.y, 32, a.cableLength);
       }

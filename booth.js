@@ -5,6 +5,18 @@
  */
 
 class BoothSystem {
+  static cablePathMeters(points, mpu) {
+    return points.slice(1).reduce((total,p,i)=>total+Math.hypot(p.wx-points[i].wx,p.wy-points[i].wy)*mpu,0);
+  }
+
+  static drawPowerCable(ctx, points, project, preview = false, selected = false) {
+    if (!Array.isArray(points) || points.length<2) return;
+    ctx.save();ctx.strokeStyle=selected?'#32a56f':'#d49419';ctx.lineWidth=selected?3:2;
+    ctx.lineJoin='round';ctx.lineCap='round';if(preview)ctx.setLineDash([6,4]);
+    ctx.beginPath();points.forEach((p,i)=>{const q=project(p);i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y);});ctx.stroke();
+    ctx.restore();
+  }
+
   static facilityLabel(item) {
     if (item.type === 'powerStrip') return [15,30].includes(item.cableLength) ? `${item.cableLength}米插线板` : '插线板（长度未设置）';
     if (item.type === 'powerBox') return item.level === 2 ? '二级电箱' : item.level === 3 ? '三级电箱' : '电箱（级别未设置）';
@@ -228,6 +240,12 @@ class BoothSystem {
   }
 
   _hit(item, wx, wy, TOL) {
+    if(item.type==='powerStrip'&&Array.isArray(item.cablePoints)) {
+      for(let i=1;i<item.cablePoints.length;i++) {
+        const a=item.cablePoints[i-1],b=item.cablePoints[i];
+        if(this._ptLineDistSq(wx,wy,a.wx,a.wy,b.wx,b.wy)<TOL*TOL)return true;
+      }
+    }
     if (item.type === 'booth') {
       // Transform click point into booth's local coords (undo rotation)
       const cx = item.wx + item.ww / 2, cy = item.wy + item.wh / 2;
@@ -421,6 +439,7 @@ class BoothSystem {
 
   _drawItem(ctx, R, item) {
     const sel = item.id === this.selectedId || this.selectedIds.has(item.id);
+    if(item.type==='powerStrip') BoothSystem.drawPowerCable(ctx,item.cablePoints,p=>({x:R.wx(p.wx),y:R.wy(p.wy)}),item._cablePreview,sel);
 
     if (item.type === 'booth') {
       const cx = R.wx(item.wx + item.ww / 2);
@@ -789,6 +808,10 @@ class BoothSystem {
         out += ` 10\n${item.wx.toFixed(4)}\n 20\n${item.wy.toFixed(4)}\n 40\n2\n  1\n[取暖器]\n`;
 
       } else if (item.type === 'powerStrip') {
+        if(Array.isArray(item.cablePoints)&&item.cablePoints.length>1) {
+          out+=`  0\nLWPOLYLINE\n  8\nNEEDFLEA_POWER_CABLES\n 62\n2\n 70\n0\n 90\n${item.cablePoints.length}\n`;
+          for(const p of item.cablePoints)out+=` 10\n${p.wx}\n 20\n${p.wy}\n`;
+        }
         out += `  0\nTEXT\n  8\nNEEDFLEA_POWER_STRIPS\n 62\n7\n`;
         out += ` 10\n${item.wx.toFixed(4)}\n 20\n${item.wy.toFixed(4)}\n 40\n2\n  1\n[${BoothSystem.facilityLabel(item)}]\n`;
 
