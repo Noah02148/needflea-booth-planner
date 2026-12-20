@@ -65,7 +65,7 @@ try {
   assert.equal(await page.evaluate(()=>booths.items.length),0);
   assert.ok(dialogs.includes('删除此取暖器？'));
   await page.evaluate(async p=>{
-    const {VenueScene}=await import('./scene-three.js?v=19'),draw=VenueScene.prototype.draw;
+    const {VenueScene}=await import('./scene-three.js?v=20'),draw=VenueScene.prototype.draw;
     VenueScene.prototype.draw=function(){window.heaterScene=this;return draw.call(this);};
     await projectIO.load(p);
   },exported.saved);

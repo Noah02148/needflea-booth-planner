@@ -60,7 +60,7 @@ export class VenueScene {
         if (object) { picked = object.userData.boothId ? { kind: 'booth', id: object.userData.boothId } : { kind: 'component', id: object.userData.objectId }; break; }
       }
       if (p && this.frame) {
-        const point = { x: p.x / this.frame.mpu + this.frame.cx, y: -p.z / this.frame.mpu + this.frame.cy };
+        const point = { x: p.x / this.frame.mpu + this.frame.cx, y: -p.z / this.frame.mpu + this.frame.cy, clientX:e.clientX, clientY:e.clientY };
         if (e.button === 2) onContextClick?.(point.x, point.y, picked || { kind: 'empty' });
         else onGroundClick(point, picked);
       }

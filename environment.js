@@ -217,7 +217,7 @@
   }
   function groundClick(point, hit) {
     const objectId = hit?.kind === 'component' ? hit.id : null;
-    if (!mode && placeLayoutItem(point.x, point.y)) { render(); return; }
+    if (!mode && placeLayoutItem(point.x, point.y, {x:point.clientX,y:point.clientY})) { render(); return; }
     if (!mode) {
       if (hit?.kind === 'booth') { booths.selectedId = hit.id; booths.selectedIds = new Set([hit.id]); showProps(booths.getItem(hit.id)); render(); return; }
       const object = state.objects.find(o => o.id === objectId);
@@ -585,7 +585,7 @@
       const button = $('btn-environment'); button.disabled = true;
       try {
         if (!scene) {
-          loading ||= import('./scene-three.js?v=19').then(module => module.VenueScene).catch(err => { loading = null; throw err; });
+          loading ||= import('./scene-three.js?v=20').then(module => module.VenueScene).catch(err => { loading = null; throw err; });
           const Viewer = await loading;
           scene = new Viewer(host, groundClick, deleteAt, point=>{if(window.updatePowerCablePreview?.(point.x,point.y))render();});
         }

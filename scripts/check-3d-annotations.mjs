@@ -11,7 +11,7 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(process.env.NEEDFLEA_URL||'http://127.0.0.1:3002',{waitUntil:'networkidle0'});
   await page.evaluate(async()=>{
-    const {VenueScene}=await import('./scene-three.js?v=19'),draw=VenueScene.prototype.draw;
+    const {VenueScene}=await import('./scene-three.js?v=20'),draw=VenueScene.prototype.draw;
     VenueScene.prototype.draw=function(){window.annotationScene=this;return draw.call(this);};
     const dxf=['0','SECTION','2','ENTITIES',...[[0,0,20000,0],[20000,0,20000,15000],[20000,15000,0,15000],[0,15000,0,0]].flatMap(([a,b,c,d])=>['0','LINE','8','Boundary','10',a,'20',b,'11',c,'21',d]),'0','ENDSEC','0','EOF'].join('\n');
     await projectIO.load({version:3,cadFile:{name:'annotation-fixture.dxf',base64:btoa(dxf)},metersPerUnit:.001,items:[

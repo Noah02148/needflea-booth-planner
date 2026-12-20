@@ -35,6 +35,8 @@ try {
   assert.equal(route.wx,13);assert.equal(route.wy,6);
   assert.equal(await page.evaluate(()=>BoothSystem.cablePathMeters(booths.items[0].cablePoints,metersPerUnit)),15);
   assert.equal(await page.evaluate(t=>booths.getStats()[t==='extensionCord'?'extensionCords':'powerStrips'],cableType),1);
+  await click(18,6);await click(18,6);
+  assert.equal((await items()).length,1);assert.equal(await page.evaluate(()=>getPowerCablePreview()),null,'Trailing clicks after reaching 15m must not start an unwanted new route');
   await click(3,3);await click(5,3);await page.keyboard.press('Escape');
   assert.equal((await items()).length,1);assert.equal(await page.evaluate(()=>getPowerCablePreview()),null);
   await chooseCable();await click(3,3);
@@ -67,7 +69,7 @@ try {
   await page.evaluate(p=>projectIO.load(p),legacy);assert.equal((await items())[0].cableLength,30,'Existing 30m records remain intact');
   await load();
   await page.evaluate(async()=>{
-    const {VenueScene}=await import('./scene-three.js?v=19'),draw=VenueScene.prototype.draw;
+    const {VenueScene}=await import('./scene-three.js?v=20'),draw=VenueScene.prototype.draw;
     VenueScene.prototype.draw=function(){window.cableScene=this;return draw.call(this);};
   });
   await page.click('#btn-environment');await page.waitForFunction(()=>_3dMode&&window.cableScene&&!document.querySelector('#btn-environment').disabled);
@@ -83,6 +85,30 @@ try {
   assert.ok(await page.evaluate(()=>Math.abs(BoothSystem.cablePathMeters(booths.items[0].cablePoints,metersPerUnit)-15)<1e-7));
   await page.waitForFunction(t=>cableScene.scene.children.some(g=>g.userData.annotationType===t&&g.getObjectByName('annotation-stroke')),{},cableType);
   await page.screenshot({path:'/tmp/needflea-power-cable-3d-completed.png'});
+  await load();await chooseCable();
+  await click(2,2);await click(6,2);await click(6,2);
+  assert.equal((await items()).length,0,'Two clicks at the endpoint do not finish');
+  await click(6,2);
+  const short=(await items())[0];assert.deepEqual(short.cablePoints,[{wx:2,wy:2},{wx:6,wy:2}]);
+  assert.equal(await page.evaluate(()=>BoothSystem.cablePathMeters(booths.items[0].cablePoints,metersPerUnit)),4);
+  assert.equal(await page.evaluate(()=>getPowerCablePreview()),null);
+  assert.match(await page.$eval('#tool-hint',e=>e.textContent),/已用4.00米，余11.00米/);
+  await page.screenshot({path:`/tmp/needflea-${cableType}-short-route.png`});
+  const shortSaved=await page.evaluate(()=>projectIO.capture(false));await page.evaluate(p=>projectIO.load(p),shortSaved);
+  assert.deepEqual((await items())[0],short);
+  await load();await chooseCable();
+  await click(5,5);await click(5,5);await click(5,5);
+  assert.equal((await items()).length,1);assert.deepEqual((await items())[0].cablePoints,[{wx:5,wy:5}]);
+  const zeroSaved=await page.evaluate(()=>projectIO.capture(false));await page.evaluate(p=>projectIO.load(p),zeroSaved);
+  assert.deepEqual((await items())[0].cablePoints,[{wx:5,wy:5}],'A marker stopped at its origin survives JSON round-trip');
+  await load(.001,6000000);
+  await page.evaluate(o=>{placeLayoutItem(o,o);placeLayoutItem(o+3000,o+4000);placeLayoutItem(o+3000,o+4000);placeLayoutItem(o+3000,o+4000);},6000000);
+  assert.ok(await page.evaluate(()=>Math.abs(BoothSystem.cablePathMeters(booths.items[0].cablePoints,metersPerUnit)-5)<1e-8));
+  await load();await page.click('#btn-environment');await page.waitForFunction(()=>_3dMode&&!document.querySelector('#btn-environment').disabled);
+  await chooseCable();
+  for(const xy of [[7,7],[11,7],[11,7],[11,7]]){const p=await scenePoint(...xy);await page.mouse.click(p.x,p.y);}
+  await page.waitForFunction(()=>booths.items.length===1);
+  assert.ok(await page.evaluate(()=>Math.abs(BoothSystem.cablePathMeters(booths.items[0].cablePoints,metersPerUnit)-4)<1e-6));
   assert.deepEqual(errors,[]);
-  console.log('PASS '+cableType+' 15m cable: 2D/3D segmented UI and preview, exact cap, partial exclusion, cancel, segment hit/drag/copy, JSON/SVG/DXF, invalid import, CAD mm precision, calibration gate; no new 30m option, legacy data retained');
+  console.log('PASS '+cableType+' cable: 2D/3D segmented planning, exact 15m cap, triple-click early/zero-length finish, trailing clicks, cancel, move/copy, JSON/SVG/DXF, CAD mm precision and legacy data');
 } finally {await browser.close();}
