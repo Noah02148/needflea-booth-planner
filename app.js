@@ -498,7 +498,7 @@ function _closeCropAndExport() {
     // Build legend
     const stats = booths.getStats();
     const cats = Object.entries(stats.counts);
-    const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips ? 280 : 0;
+    const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips || stats.powerBoxes ? 280 : 0;
 
     // Export: rectangular image with legend
     const scale = 2;
@@ -607,7 +607,9 @@ function _drawExportLegend(ectx, lx, ly, w, stats, cats, showCounts = true) {
   if (stats.guards > 0) { row('安保点', showCounts ? stats.guards : null, y); y += 26; }
   if (stats.fires > 0) { row('灭火器', showCounts ? stats.fires : null, y); y += 26; }
   if (stats.heaters > 0) { row('取暖器', showCounts ? stats.heaters : null, y); y += 26; }
-  if (stats.powerStrips > 0) { row('插线板', showCounts ? stats.powerStrips : null, y); y += 26; }
+  for (const [name,count] of Object.entries({...stats.powerStripCounts,...stats.powerBoxCounts})) {
+    row(name, showCounts ? count : null, y); y += 26;
+  }
 
   ectx.textAlign = 'left';
 }
@@ -1554,7 +1556,8 @@ function setTool(t) {
     guard: '点击放置安保点位',
     fire: '点击放置灭火器',
     heater: '点击放置取暖器',
-    powerStrip: '点击标注插线板位置',
+    powerStrip: `点击放置${document.getElementById('btn-powerStrip').value}米插线板`,
+    powerBox: `点击放置${document.getElementById('btn-powerBox').value === '3' ? '三级' : '二级'}电箱`,
     arrow: '拖动画动线箭头',
     zone: '点击放置文字标注',
     measure: '点击第一个测量点',
@@ -1572,7 +1575,7 @@ function setTool(t) {
   if (t !== 'line') lineState = null;
   if (t !== 'crop') { cropState = null; render(); }
   // Update toolbar active states
-  ['select','booth','guard','fire','heater','powerStrip','arrow','zone','line','measure','dim','area','eraser'].forEach(id => {
+  ['select','booth','guard','fire','heater','powerStrip','powerBox','arrow','zone','line','measure','dim','area','eraser'].forEach(id => {
     const btn = document.getElementById('btn-' + id);
     if (btn) btn.classList.toggle('active', id === t);
   });
@@ -1653,7 +1656,12 @@ function placeLayoutItem(wx, wy) {
   }
 
   if (tool === 'powerStrip') {
-    booths.addPowerStrip(wx, wy);
+    booths.addPowerStrip(wx, wy, Number(document.getElementById('btn-powerStrip').value));
+    return true;
+  }
+
+  if (tool === 'powerBox') {
+    booths.addPowerBox(wx, wy, Number(document.getElementById('btn-powerBox').value));
     return true;
   }
 
@@ -1751,7 +1759,7 @@ canvas.addEventListener('mousedown', e => {
       dragItem = hit;
       if (hit.type === 'booth' || hit.type === 'zone') {
         dragOffset = { dwx: wx - hit.wx, dwy: wy - hit.wy };
-      } else if (hit.type === 'guard' || hit.type === 'fire' || hit.type === 'heater' || hit.type === 'powerStrip') {
+      } else if (hit.type === 'guard' || hit.type === 'fire' || hit.type === 'heater' || hit.type === 'powerStrip' || hit.type === 'powerBox') {
         dragOffset = { dwx: wx - hit.wx, dwy: wy - hit.wy };
       } else if (hit.type === 'line' && hit.pts) {
         dragOffset = { dwx: wx - hit.pts[0].wx, dwy: wy - hit.pts[0].wy };
@@ -2098,7 +2106,7 @@ canvas.addEventListener('contextmenu', e => {
   if (window.environmentUI?.deleteAt(wx, wy)) return;
   const hit = booths.hitTest(wx, wy, renderer.scale);
   if (hit) {
-    if (confirm(`删除此${hit.type === 'booth' ? '帐篷' : hit.type === 'guard' ? '安保点' : hit.type === 'fire' ? '灭火器' : hit.type === 'heater' ? '取暖器' : hit.type === 'powerStrip' ? '插线板' : hit.type === 'arrow' ? '动线' : hit.type === 'zone' ? '功能区' : hit.type}？`)) {
+    if (confirm(`删除此${hit.type === 'booth' ? '帐篷' : hit.type === 'guard' ? '安保点' : hit.type === 'fire' ? '灭火器' : hit.type === 'heater' ? '取暖器' : hit.type === 'powerStrip' || hit.type === 'powerBox' ? BoothSystem.facilityLabel(hit) : hit.type === 'arrow' ? '动线' : hit.type === 'zone' ? '功能区' : hit.type}？`)) {
       booths.deleteItem(hit.id);
       hideProps();
       render();
@@ -2352,6 +2360,10 @@ function showProps(item) {
       </div>
       <button class="del-btn" onclick="deleteItemAndRender(${item.id})">删除</button>`;
 
+  } else if (item.type === 'powerStrip' || item.type === 'powerBox') {
+    const strip=item.type==='powerStrip',value=strip?item.cableLength:item.level;
+    const options=strip?[[15,'15米插线板'],[30,'30米插线板']]:[[2,'二级电箱'],[3,'三级电箱']];
+    content.innerHTML=`<div class="prop-row"><label>${strip?'插线板长度':'电箱级别'}</label><select aria-label="设施规格" onchange="updateItem(${item.id},'${strip?'cableLength':'level'}',+this.value)">${options.some(([v])=>v===value)?'':'<option value="" selected disabled>未设置，请选择</option>'}${options.map(([v,label])=>`<option value="${v}" ${v===value?'selected':''}>${label}</option>`).join('')}</select></div><button class="del-btn" onclick="deleteItemAndRender(${item.id})">删除</button>`;
   } else if (item.type === 'zone') {
     const fs = item.fontSize || 14;
     content.innerHTML = `
@@ -2468,7 +2480,7 @@ window.deleteItemAndRender = function(id) {
 function updateStats() {
   const s = booths.getStats();
   const el = document.getElementById('stats-content');
-  if (s.total === 0 && s.guards === 0 && s.fires === 0 && s.heaters === 0 && s.powerStrips === 0) {
+  if (s.total === 0 && s.guards === 0 && s.fires === 0 && s.heaters === 0 && s.powerStrips === 0 && s.powerBoxes === 0) {
     el.innerHTML = '<div class="stat-row" style="color:var(--text3);font-style:italic">暂无标注</div>';
     return;
   }
@@ -2480,7 +2492,10 @@ function updateStats() {
   html += `<div class="stat-row" style="margin-top:4px"><span>安保点</span><span class="num">${s.guards}</span></div>`;
   html += `<div class="stat-row"><span>灭火器</span><span class="num">${s.fires}</span></div>`;
   html += `<div class="stat-row"><span>取暖器</span><span class="num">${s.heaters}</span></div>`;
-  html += `<div class="stat-row"><span>插线板</span><span class="num">${s.powerStrips}</span></div>`;
+  for(const [group,total,name] of [[s.powerStripCounts,s.powerStrips,'插线板'],[s.powerBoxCounts,s.powerBoxes,'电箱']]) {
+    const rows=total?Object.entries(group):[[name,0]];
+    for(const [label,n] of rows) html+=`<div class="stat-row"><span>${label}</span><span class="num">${n}</span></div>`;
+  }
   el.innerHTML = html;
 }
 
@@ -2507,7 +2522,7 @@ function exportPNG() {
   // Build legend
   const stats = booths.getStats();
   const cats = Object.entries(stats.counts);
-  const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips ? 280 : 0;
+  const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips || stats.powerBoxes ? 280 : 0;
 
   // Create export canvas with legend panel on right
   const srcW = canvas.width, srcH = canvas.height;
@@ -2560,7 +2575,7 @@ function exportZonePlan() {
   // Legend without counts
   const stats = booths.getStats();
   const cats = Object.entries(stats.counts);
-  const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips ? 280 : 0;
+  const legendW = stats.total || stats.guards || stats.fires || stats.heaters || stats.powerStrips || stats.powerBoxes ? 280 : 0;
   const srcW = canvas.width, srcH = canvas.height;
   const exportCanvas = document.createElement('canvas');
   exportCanvas.width = srcW + legendW;
@@ -2796,7 +2811,9 @@ function _venueAnnotationsSVG(scale, offsetX, offsetY) {
     } else if (item.type === 'heater') {
       svg += BoothSystem.heaterSVG(px(item.wx), py(item.wy));
     } else if (item.type === 'powerStrip') {
-      svg += BoothSystem.powerStripSVG(px(item.wx), py(item.wy));
+      svg += BoothSystem.powerStripSVG(px(item.wx), py(item.wy), 32, item.cableLength);
+    } else if (item.type === 'powerBox') {
+      svg += BoothSystem.powerBoxSVG(px(item.wx), py(item.wy), 32, item.level);
     } else if (item.type === 'arrow') {
       svg += `<line x1="${px(item.wx1)}" y1="${py(item.wy1)}" x2="${px(item.wx2)}" y2="${py(item.wy2)}" stroke="#34a853" stroke-width="2" stroke-dasharray="8 5" marker-end="url(#nf-arrow)"/>\n`;
     } else if (item.type === 'line' && item.pts && item.pts.length >= 2) {

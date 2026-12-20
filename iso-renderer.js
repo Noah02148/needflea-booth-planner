@@ -223,7 +223,7 @@ class IsoRenderer {
       if (a.type === 'arrow' || a.type === 'dim') {
         expand(a.wx1 * mpu, a.wy1 * mpu, 0);
         expand(a.wx2 * mpu, a.wy2 * mpu, 0);
-      } else if (a.type === 'zone' || a.type === 'guard' || a.type === 'fire' || a.type === 'heater' || a.type === 'powerStrip') {
+      } else if (a.type === 'zone' || a.type === 'guard' || a.type === 'fire' || a.type === 'heater' || a.type === 'powerStrip' || a.type === 'powerBox') {
         expand(a.wx * mpu, a.wy * mpu, 0);
       } else if (a.type === 'line' && a.pts) {
         a.pts.forEach(p => expand(p.wx * mpu, p.wy * mpu, 0));
@@ -257,7 +257,11 @@ class IsoRenderer {
       }
       else if (a.type === 'powerStrip') {
         const p = this.toScreen(a.wx * mpu, a.wy * mpu, 0);
-        BoothSystem.drawPowerStripIcon(ctx, p.x, p.y);
+        BoothSystem.drawPowerStripIcon(ctx, p.x, p.y, 32, a.cableLength);
+      }
+      else if (a.type === 'powerBox') {
+        const p = this.toScreen(a.wx * mpu, a.wy * mpu, 0);
+        BoothSystem.drawPowerBoxIcon(ctx, p.x, p.y, 32, a.level);
       }
       else if (a.type === 'dim') this._drawDim3D(ctx, a, mpu, isDark);
       else if (a.type === 'line') this._drawLine3D(ctx, a, mpu, isDark);
